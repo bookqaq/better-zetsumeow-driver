@@ -53,7 +53,7 @@ https://cdn.jsdelivr.net/npm/@bookqaq/better-zmeow-driver/better-zmeow-driver.us
 | --- | --- |
 | Tampermonkey 版本 | 与最新 Release 一致 |
 | 面板出现 | 打开驱动页后右下角面板正常显示 |
-| 连接状态 | 键盘连接后显示 **已连接**；如果显示只读代理，查看日志原因 |
+| 连接状态 | 官方驱动连接键盘后显示 **已连接** 或 **通过 tap 代理连接**，两者都是正常工作状态 |
 | 备份 / 还原 | 各做一次最小验证；写入后检查 `警告` 行 |
 | 语言设置 | 语言选择仍然生效 |
 

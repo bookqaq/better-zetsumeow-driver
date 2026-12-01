@@ -3,8 +3,11 @@ layout: home
 
 hero:
   name: Better ZetsuMeow Driver
-  text: 用户手册
+  text: 赋能次元
   tagline: 为 ZetsuMeow 网页驱动补上配置备份 / 还原功能，并提供 Wooting 配置导入。
+  image:
+    src: /screenshots/home-panel-overview.png
+    alt: home-panel-overview
   actions:
     - theme: brand
       text: 快速开始
@@ -20,7 +23,7 @@ features:
   - title: 配置备份 / 还原
     details: 把重映射、灯效、单键颜色、行程、快速触发、高级键和杂项设置导出为 JSON；还原时逐项写入并回读校验，丢写自动重试一次。
   - title: Wooting profile 导入
-    details: 用分享码把 Wootility 的 60HE / 80HE 配置迁移到 Zetsu 键盘，固定导入基础层和第一层 Fn，不支持的功能会写入日志。
+    details: 用分享码把 Wootility 的 60HE / 80HE 配置迁移到 ZetsuMeow 键盘，固定导入基础层和第一层 Fn，不支持的功能会写入日志。
   - title: 不抢占设备
     details: 脚本观察官方驱动已经建立的 WebHID / Web Serial 连接，不修改官方驱动文件，也不接管官方页面的设备连接。
   - title: 写入保护
@@ -58,8 +61,9 @@ WebHID / Web Serial 连接，在驱动页右下角提供一个独立面板，用
 | 许可证 | MIT |
 
 ::: info 兼容性说明
-`1.1.1` 是当前的真机测试基线。其他固件通常也能工作，但页面指纹或协议解析不匹配时，
-脚本会把状态降为“通过 tap 代理连接”并停止改写，详见[已知限制](/limits)。
+`1.1.1` 是当前的真机测试基线。其他固件通常也能工作；页面指纹或固件版本不在基线内时，
+状态会显示为“通过 tap 代理连接”，这是脚本的正常工作模式，功能不受影响。协议回包无法解析时
+状态会变为“已禁用”，详见[已知限制](/limits)。
 :::
 
 ## 快速开始

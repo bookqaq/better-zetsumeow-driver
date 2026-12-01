@@ -1,6 +1,6 @@
 # 导入 Wooting 配置
 
-脚本可以把 Wootility Web 的 profile 迁移到 Zetsu 键盘。导入通过 **Wooting 分享码** 取数，
+脚本可以把 Wootility Web 的 profile 迁移到 ZetsuMeow 键盘。导入通过 **Wooting 分享码** 取数，
 在本地转换成备份格式后，走与[还原配置](/restore)相同的写入流程。
 
 ::: warning 导入前先备份
@@ -10,7 +10,7 @@
 
 ## 支持的型号
 
-| 型号 | `target.device` | Zetsu 目标布局 |
+| 型号 | `target.device` | 键盘目标布局 |
 | --- | --- | --- |
 | Wooting 60HE / 60HE AVR / 60HE+ / 60HE v2 | 4 / 5 / 9 / 11 | `compact65`（65 键） |
 | Wooting 80HE / 80HE+ | 10 / 12 | `extended79`（79 键） |
@@ -39,8 +39,13 @@ Tampermonkey 的 `GM_xmlhttpRequest` 发出，因此不受驱动页 CORS 限制�
 
 ## 导入步骤
 
-1. 连接键盘，确认面板为 **已连接**。
+1. 按官方驱动页面的流程连接键盘，确认面板为 **已连接** 或 **通过 tap 代理连接**。
 2. 在 **导入 Wooting 配置** 输入框粘贴分享码，点击 **导入**。
+
+<img src="/screenshots/wooting-import-input.png" width="362" alt="「导入 Wooting 配置」一栏，输入框已粘贴分享码，右侧为「导入」按钮" />
+
+*图：「导入 Wooting 配置」一栏：输入分享码后点击「导入」。*
+
 3. 等待日志依次出现：
    - `已获取 Wooting 配置 …，开始写入`；
    - `Wooting 配置已转换为备份文档：…，开始还原`；
@@ -51,6 +56,10 @@ Tampermonkey 的 `GM_xmlhttpRequest` 发出，因此不受驱动页 CORS 限制�
    `Wooting 配置还原完成：重映射 …、键色 …、行程 …`。
 6. 检查 `警告：…` 行和“Wooting 配置转换提示”行，了解哪些项目没有被导入。
 7. 在“刷新页面”对话框中选择是否立即刷新。
+
+<img src="/screenshots/wooting-import-done.png" width="362" alt="Wooting 导入完成后的面板日志，含还原摘要与警告提示" />
+
+*图：导入完成后的日志：还原摘要与转换警告。*
 
 ## 会导入什么
 
@@ -63,8 +72,8 @@ Tampermonkey 的 `GM_xmlhttpRequest` 发出，因此不受驱动页 CORS 限制�
 | 自定义触发点 | 完全 | 兼容不同 profile 版本的单位格式 |
 | SOCD | 完全 | 支持中立、第一键优先、第二键优先、后输入优先 |
 | Rappy Snappy (RS) | 完全 | 第二键 + 触底行为；`socd` 模式忽略 |
-| Mod Tap (MT) | 完全 | 按住键 / 点按键映射到 Zetsu 对应字段 |
-| Toggle (TGL) | 完全 | 目标键映射到 Zetsu 对应字段 |
+| Mod Tap (MT) | 完全 | 按住键 / 点按键映射到键盘对应字段 |
+| Toggle (TGL) | 完全 | 目标键映射到键盘对应字段 |
 
 两键功能（SOCD / RS）的键对规则：
 
@@ -79,12 +88,12 @@ Tampermonkey 的 `GM_xmlhttpRequest` 发出，因此不受驱动页 CORS 限制�
 | --- | --- |
 | DKS | 当前 SDK 没有 DKS 写入命令，不能等价成其他功能 |
 | RGB 动态效果 / 多层颜色 | 只导入静态逐键颜色 |
-| gamepad / lightbar | Zetsu 没有对应设置 |
-| tachyon / digital mode / tick rate | Zetsu 没有对应设置 |
+| gamepad / lightbar | 键盘没有对应设置 |
+| tachyon / digital mode / tick rate | 键盘没有对应设置 |
 | profile 元数据 | 只写入警告，不写设备 |
 | ISO / JIS 额外键 | 当前布局没有对应键位时跳过 |
 | AKC 中 `layer != 0` 的条目 | AKC 不支持按层作用域 |
-| 第 2 层 Fn（Fn2）及更多层 | Zetsu 只有一个 Fn 层，固定导入 layer 0/1 |
+| 第 2 层 Fn（Fn2）及更多层 | 键盘只有一个 Fn 层，固定导入 layer 0/1 |
 
 ## 数值与单位口径
 
@@ -97,7 +106,7 @@ Tampermonkey 的 `GM_xmlhttpRequest` 发出，因此不受驱动页 CORS 限制�
   松开行程；全局和逐键都支持；
 - **快速触发开关**：单键 `false` 会显式关闭，并优先于全局开关；
 - **快速触发严格触发范围**：按其开关映射到快速触发输出行程；
-- **防误触死区**：Wooting 没有 Zetsu 的顶部 / 底部死区，导入时两者固定写 **0**，
+- **防误触死区**：Wooting 没有 ZetsuMeow 次元 Pro 键盘的顶部 / 底部死区，导入时两者固定写 **0**，
   避免 0.1mm 的触发点被默认 0.2mm 死区吞掉。
 
 ## 布局差异
@@ -107,7 +116,7 @@ Tampermonkey 的 `GM_xmlhttpRequest` 发出，因此不受驱动页 CORS 限制�
 
 - 布局不一致时弹出确认框，只写入重叠按键；
 - 60HE 左上角的 Esc 在 `compact65` 中没有对应键位，会被跳过，**不会**改写成反引号；
-- ISO / JIS 的额外键、没有 Zetsu cell 的键会跳过并记入警告。
+- ISO / JIS 的额外键、没有的键会跳过并记入警告。
 
 ## 导入是补丁，不是全量恢复
 

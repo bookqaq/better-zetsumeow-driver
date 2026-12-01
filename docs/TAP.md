@@ -130,7 +130,7 @@ interface TapStatus {
 | 状态 | 条件 | 建议行为 |
 | --- | --- | --- |
 | `active` | 产品表/协议通过，或已知 hash，或已加载匹配的 adapter | 允许经过白名单的改写 |
-| `readonly` | hash 未知或固件不在测试列表，但协议仍能解析 | 只观察，提示“驱动已更新，暂只读” |
+| `readonly` | hash 未知或固件不在测试列表，但协议仍能解析 | 不改写页面流量，只观察；面板显示为“通过 tap 代理连接” |
 | `disabled` | 环境无 WebHID/Serial、产品表不一致、协议解码失败 | 完全放行，不修改，提示“暂不可用” |
 | `idle` | tap 已安装但尚未连接设备 | 等待官方页面连接 |
 
@@ -145,6 +145,8 @@ interface TapStatus {
 | 已测固件 | `1.1.1` |
 
 `refreshFingerprint()` 会在 `DOMContentLoaded` 后读取页面资源并 hash；产品表出现时也会自动刷新一次。页面资源变化但协议仍可解析时，状态会停在 `readonly`，不会静默继续改写。
+
+“只读”只针对页面流量改写（hooks），不针对主动连接。Better ZetsuMeow Driver 面板把 `readonly` 显示为“通过 tap 代理连接”：它的备份 / 还原 / 导入通过 `connectKeyboard()` 复用页面句柄，只依赖协议字节，面板按钮也不按该状态禁用，所以在官方驱动连接键盘后照常可用。这是该面板在官方驱动页上的正常工作模式。
 
 适配新版本时，可以给 `ZetsuTap.install()` 传一个 `adapter`：
 

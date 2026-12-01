@@ -24,9 +24,7 @@
 
 发布包分发到 npm，并由 jsDelivr 提供 CDN。打开下面的链接，Tampermonkey 会接管安装：
 
-```text
 https://cdn.jsdelivr.net/npm/@bookqaq/better-zmeow-driver/better-zmeow-driver.user.js
-```
 
 这个地址同时用于自动更新，详见[更新](/update)；安装后脚本会通过 jsDelivr 检查新版本。
 
@@ -64,11 +62,20 @@ https://cdn.jsdelivr.net/npm/@bookqaq/better-zmeow-driver/better-zmeow-driver.us
 
 1. 打开 `https://driver.zetsumeow.com/`，页面右下角会出现 **Better ZetsuMeow Driver** 面板。
 2. 按官方驱动页面的流程连接键盘（正常授权 HID 设备）。
-3. 连接成功后，即可正常使用。
+3. 连接成功后，面板状态变为 **已连接** 或 **通过 tap 代理连接**，两者都是正常工作状态，
+   即可使用备份、还原和导入。
 4. 若想调整面板语言，打开面板的 **设置** 页签，设置语言为简体中文或 English。
+
+<img src="/screenshots/install-settings-language.png" width="362" alt="面板设置页签：语言下拉框（简体中文 / English）与提示文案" />
+
+*设置页签中的语言下拉框，可在简体中文与 English 之间切换。*
 
 打开面板的 **主面板** 页签，可以看到连接状态、页面指纹、帧数和 SDK 状态。
 各字段的含义见[界面说明](/panel)。
+
+<img src="/screenshots/install-panel-first-run.png" width="362" alt="连接键盘后的主面板" />
+
+*连接键盘后的主面板：指纹行出现固件版本，日志区记录了脚本注入到指纹刷新的过程。本例中官方驱动页的资源与脚本基线不一致，状态显示为「通过 tap 代理连接」。*
 
 ## 验证安装
 
@@ -76,7 +83,7 @@ https://cdn.jsdelivr.net/npm/@bookqaq/better-zmeow-driver/better-zmeow-driver.us
 | --- | --- |
 | Tampermonkey 脚本列表 | 名称为 **Better ZetsuMeow Driver**，版本与 Release 一致 |
 | 驱动页右下角 | 出现同名面板，可以展开 / 收起 |
-| 主面板状态 | 键盘已连接时显示 **已连接** 或 **通过 tap 代理连接** |
+| 主面板状态 | 官方驱动连接键盘后显示 **已连接** 或 **通过 tap 代理连接**，两者都是正常工作状态 |
 | 操作日志 | 连接后出现状态变化记录，正常操作没有红色错误 |
 | 备份 | 点击 **备份** 后立即下载 `zmeow-config-<时间戳>.json` |
 

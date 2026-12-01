@@ -17,7 +17,7 @@ apps/manual/
 │  │  ├─ config.mts          # 站点配置：导航、侧栏、搜索、版本号注入
 │  │  └─ theme/              # 默认主题 + 品牌色 / 中文字体 / 打印样式
 │  ├─ public/                # 原样复制到产物根目录（favicon、_headers、robots.txt）
-│  ├─ index.md               # 首页：简介、版本与兼容性、快速开始
+│  ├─ index.md               # 首页：hero（标题 + 面板截图）、简介、版本与兼容性、快速开始
 │  ├─ install.md             # 安装
 │  ├─ panel.md               # 界面说明
 │  ├─ backup.md              # 备份配置
@@ -183,6 +183,33 @@ sudo certbot --nginx -d manual.example.com
 - `docs/public/` 中的文件会原样进入产物根目录。
 
 不要直接修改 `docs/.vitepress/dist/`，它由构建生成，并且已被 git 忽略。
+
+### 截图约定
+
+`docs/public/screenshots/` 里的截图是 **2x 像素密度**（Retina 画质）。VitePress 的 Markdown
+图片不支持指定尺寸，文档里要用 `<img>` 写明 `width`（图片像素宽度的一半），让浏览器按 1x
+尺寸显示；用 `![]()` 会把图片放大一倍显示：
+
+```md
+<img src="/screenshots/panel-collapsed.png" width="362" alt="收起状态的面板" />
+```
+
+全页覆盖层（`backup-transfer-overlay.png`）不写 `width`，按内容区宽度自适应。
+
+首页 hero 的面板图（`home-panel-overview.png`）不走 Markdown，写在 `index.md` 的 `hero.image`：
+桌面端按 1x 尺寸（362px 宽）显示，规则在 `theme/custom.css` 的 `.VPHero.has-image .image-src`；
+窄屏沿用默认主题的尺寸上限。
+
+重新截图时注意，否则面板文字会发虚：
+
+- 官方驱动页会按视口整体缩放（在 `<html>` 上设置 `zoom = min(宽 / 1920, 高 / 1080)`），
+  面板挂在页面里会跟着缩放。把视口设为 1920×1080（缩放系数为 1）再截，面板宽 362px，
+  2x 图为 724px 宽。
+- 面板使用半透明底色加 `backdrop-filter`，直接截会把页面底纹和投影带进图片。截图时把
+  底色设为不透明白色并去掉 `backdrop-filter` / `box-shadow`，裁切范围取面板边框盒，不留边距。
+- 用真机截图时，只有「还原」「Wooting 导入」会写键盘：拍对话框时点“取消”，不要点确认。
+  `wooting-import-done.png` 例外，它在 `apps/simulator/`（`?variant=release`，假键盘）上拍摄，
+  分享接口用 `assets/wooting-share/` 的样本本地应答。
 
 ## 写作约定
 
