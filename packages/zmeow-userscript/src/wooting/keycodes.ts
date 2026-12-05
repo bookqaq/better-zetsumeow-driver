@@ -1,10 +1,22 @@
 /**
  * Wooting's internal key codes -> HID usages.
  *
- * The table is extracted from Wootility's key catalogue (`byte` and `usageId`),
- * covering the 60HE and 80HE families. Wooting stores consumer-page usages as
- * `0x03xx`; Zetsu's key catalogue encodes them as `0x10xx` (the SDK's
- * `hidCodeToBytes` accepts the 16-bit value), so the conversion is applied here.
+ * `WOOTING_KEYCODE_USAGE` is the `byte -> usageId` table extracted from
+ * Wootility's key catalogue (v5.4.2), covering the 60HE and 80HE families.
+ *
+ * Wooting stores consumer-page keys as `0x300 | (usage & 0xff)`: the high half
+ * of the usage is lost, so masking the low byte cannot recover it. The media
+ * keys happen to live below 0x100 and survive that shortcut, but the system
+ * and browser keys (email, calculator, browser search/back/... — usages
+ * 0x1xx/0x2xx) do not, which is why every consumer key is resolved through the
+ * explicit `WOOTING_CONSUMER_USAGE` table below instead.
+ *
+ * Zetsu's catalogue encodes consumer usages as `0x1000 | usage` and only lists
+ * targets that the keyboard can actually emit; the table is limited to those.
+ * Codes without an entry (Wooting's profile switches, Fn Lock/Key Lock,
+ * power/sleep, mouse buttons, media-chip functions) are deliberately `null` so
+ * the converter reports them instead of writing a usage the device does not
+ * know.
  */
 
 const WOOTING_KEYCODE_USAGE: Readonly<Record<number, number>> = {
@@ -34,20 +46,106 @@ const WOOTING_KEYCODE_USAGE: Readonly<Record<number, number>> = {
   0xf2: 0x87, 0xf3: 0x88, 0xf4: 0x89, 0xf5: 0x8a, 0xf6: 0x8b, 0xf7: 0x8c,
 };
 
+/**
+ * Wooting consumer-page usageId -> Zetsu usage.
+ *
+ * Keys: `usageId` from Wootility's catalogue (`0x300 | (usage & 0xff)`).
+ * Values: the usage Zetsu's key catalogue lists for the same function.
+ *
+ * Deliberately absent (no Zetsu target): `0x301` power, `0x302` sleep,
+ * `0x304`..`0x308` mouse buttons, `0x325` browser forward, `0x36f`/`0x370`
+ * display brightness (Zetsu's `0x106f`/`0x1070` are *keyboard* brightness;
+ * mapping these would silently change the key's meaning), `0x39f` display
+ * control and `0x3a2` launchpad.
+ */
+const WOOTING_CONSUMER_USAGE: Readonly<Record<number, number>> = {
+  // Media / transport (Zetsu media keys).
+  0x3b5: 0x10b5, // next track
+  0x3b6: 0x10b6, // previous track
+  0x3b7: 0x10b7, // stop
+  0x3cd: 0x10cd, // play / pause
+  0x3e2: 0x10e2, // mute
+  0x3e9: 0x10e9, // volume up
+  0x3ea: 0x10ea, // volume down
+  // System / browser functions (Zetsu 0x11xx / 0x12xx).
+  0x383: 0x1183, // media player
+  0x38a: 0x118a, // email
+  0x392: 0x1192, // calculator
+  0x394: 0x1194, // my computer
+  0x321: 0x1221, // browser search
+  0x323: 0x1223, // browser home
+  0x324: 0x1224, // browser back
+  0x327: 0x1227, // browser refresh
+  0x32a: 0x122a, // browser bookmarks
+};
+
 /** Wooting's special `usageId` values that are not plain HID usages. */
 const SPECIAL_USAGE: Readonly<Record<number, number>> = {
-  0x401: 4207, // brightness up
-  0x402: 4208, // brightness down
+  0x401: 4207, // keyboard brightness up
+  0x402: 4208, // keyboard brightness down
   0x409: 40961, // Function/Fn key (Zetsu's vendor usage)
+};
+
+/**
+ * Human-readable names for the catalogue's non-character keys, used in
+ * converter warnings (`Skipped Wooting keycode 205 (Browser Forward) ...`).
+ */
+const WOOTING_KEYCODE_NAMES: Readonly<Record<number, string>> = {
+  0xc0: 'Next Track',
+  0xc1: 'Previous Track',
+  0xc2: 'Play / Pause',
+  0xc3: 'Mute',
+  0xc4: 'Volume Up',
+  0xc5: 'Volume Down',
+  0xc6: 'Media Player',
+  0xc7: 'Email',
+  0xc8: 'Calculator',
+  0xc9: 'My Computer',
+  0xca: 'Browser Search',
+  0xcb: 'Browser Home',
+  0xcc: 'Browser Back',
+  0xcd: 'Browser Forward',
+  0xce: 'Stop',
+  0xcf: 'Browser Refresh',
+  0xd0: 'Browser Bookmarks',
+  0xd1: 'Power',
+  0xd2: 'Sleep',
+  0xd4: 'Display Control',
+  0xd5: 'Launchpad',
+  0xd6: 'Display Brightness Down',
+  0xd7: 'Display Brightness Up',
+  0xd8: 'Mouse Button 1',
+  0xd9: 'Mouse Button 2',
+  0xda: 'Mouse Button 3',
+  0xdb: 'Mouse Button 4',
+  0xdc: 'Mouse Button 5',
+  0xe0: 'Keyboard Brightness Up',
+  0xe1: 'Keyboard Brightness Down',
+  0xe2: 'Profile P2',
+  0xe3: 'Profile P3',
+  0xe4: 'Profile P4',
+  0xe5: 'Profile P1',
+  0xe6: 'Mode',
+  0xe7: 'Fn 1',
+  0xe8: 'Key Lock',
+  0xe9: 'Fn Lock',
+  0xea: 'Fn 2',
+  0xeb: 'Fn 3',
+  0xec: 'Cycle',
 };
 
 /** Convert a Wooting key code to the usage value used by Zetsu remap writes. */
 export function wootingKeycodeToUsage(code: number): number | null {
   const raw = WOOTING_KEYCODE_USAGE[code];
   if (raw === undefined) return null;
-  if (raw >= 0x300 && raw < 0x400) return 0x1000 | (raw & 0xff);
+  if (raw >= 0x300 && raw < 0x400) return WOOTING_CONSUMER_USAGE[raw] ?? null;
   if (raw >= 0x400) return SPECIAL_USAGE[raw] ?? null;
   return raw;
+}
+
+/** Human-readable name for a Wooting key code, or `null` when unnamed. */
+export function wootingKeycodeName(code: number): string | null {
+  return WOOTING_KEYCODE_NAMES[code] ?? null;
 }
 
 /** True when the code is known to the 60HE/80HE key catalogue. */
@@ -57,3 +155,6 @@ export function isKnownWootingKeycode(code: number): boolean {
 
 /** Exposed for tests/diagnostics; do not mutate. */
 export const WOOTING_KEYCODE_USAGE_TABLE = WOOTING_KEYCODE_USAGE;
+
+/** Exposed for tests/diagnostics; do not mutate. */
+export const WOOTING_KEYCODE_NAMES_TABLE = WOOTING_KEYCODE_NAMES;

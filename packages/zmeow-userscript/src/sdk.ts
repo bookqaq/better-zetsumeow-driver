@@ -17,6 +17,7 @@ import {
   ZetsuTap,
   ZmeowError,
   captureKeyboardConfig,
+  describeRemapEntries,
   layoutOverlapInfo,
   parseKeyboardConfig,
   restoreKeyboardConfig,
@@ -34,6 +35,7 @@ export type {
   RestoreConfigOptions,
   RestoreConfigResult,
 } from '@bookqaq/zmeow-sdk';
+export { describeRemapEntries } from '@bookqaq/zmeow-sdk';
 import {
   WOOTING_SHARE_ENDPOINT,
   WootingProfileVersionError,

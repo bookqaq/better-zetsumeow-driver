@@ -416,6 +416,7 @@ test('wootingRestoreOptions skips lighting when the profile has no static colour
     restoreKeyColors: true,
     restoreFeatures: true,
     clearExtraFeatures: false,
+    onRemapVerifyFailure: 'warn',
   });
 
   const withoutColors = wootingProfileToConfig({
@@ -429,6 +430,7 @@ test('wootingRestoreOptions skips lighting when the profile has no static colour
     restoreKeyColors: false,
     restoreFeatures: false,
     clearExtraFeatures: false,
+    onRemapVerifyFailure: 'warn',
   });
 });
 
@@ -438,6 +440,50 @@ test('layer selection only imports the requested remap layers', () => {
   assert.deepEqual(base.remap, {});
   const withFn = convertWootingProfile(fixture, { layers: [0, 1] });
   assert.equal(withFn.remap[1]![29], 0x08); // Wooting keycode 5 = HID E
+});
+
+test('media and system function keys convert with the proper consumer usage', () => {
+  const cell = (rowNr: number, colNr: number) => ({ rowNr, colNr });
+  const entry = (rowNr: number, colNr: number, value: number) => ({
+    index: cell(rowNr, colNr),
+    value,
+  });
+  const plan = convertWootingProfile(
+    {
+      version: 15,
+      target: { device: 10 },
+      remap: [
+        [],
+        [
+          entry(3, 7, 0xc6), // KeyJ -> media player
+          entry(3, 8, 0xc7), // KeyK -> email
+          entry(3, 9, 0xca), // KeyL -> browser search
+          entry(4, 8, 0xc5), // KeyM -> volume down
+          entry(4, 9, 0xcd), // Comma -> browser forward (no Zetsu target)
+          entry(4, 10, 0xec), // Period -> Cycle (no Zetsu target)
+        ],
+      ],
+    },
+    { layers: [0, 1] },
+  );
+
+  assert.deepEqual(plan.remap[1], {
+    48: 0x1183,
+    49: 0x118a,
+    50: 0x1221,
+    61: 0x10ea,
+  });
+  assert.equal(plan.stats.unknownKeycodes, 2);
+  assert.ok(
+    plan.warnings.includes(
+      'Skipped Wooting keycode 205 (Browser Forward) at row 4, col 9 (Comma).',
+    ),
+    'unsupported keys are named in the warning',
+  );
+  assert.ok(
+    plan.warnings.includes('Skipped Wooting keycode 236 (Cycle) at row 4, col 10 (Period).'),
+    'profile switches are named in the warning',
+  );
 });
 
 test('Fn2 (layer 2) is ignored with a warning because Zetsu has one Fn layer', () => {

@@ -6,7 +6,7 @@
  */
 
 // High level client
-export { PRODUCTS, ZetsuKeyboard } from './keyboard.ts';
+export { PRODUCTS, ZetsuKeyboard, describeRemapEntries } from './keyboard.ts';
 export type {
   ConnectOptions,
   DisconnectOptions,
@@ -24,6 +24,7 @@ export type {
   ResetRemapOptions,
   RemapSnapshot,
   RemapSnapshotOptions,
+  RemapEntryLabel,
   RemapRestoreEntry,
   RemapRestoreResult,
   RestoreRemapOptions,

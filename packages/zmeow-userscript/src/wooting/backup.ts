@@ -126,5 +126,9 @@ export function wootingRestoreOptions(config: KeyboardConfig): RestoreConfigOpti
     restoreKeyColors: hasColors,
     restoreFeatures: hasFeatures,
     clearExtraFeatures: false,
+    // A Wooting profile can carry keys the Zetsu Fn layer refuses to adopt
+    // (media/consumer usages); a partial import must still complete and name
+    // the keys it could not write instead of aborting the whole restore.
+    onRemapVerifyFailure: 'warn',
   };
 }

@@ -15,6 +15,7 @@
 import {
   captureBackup,
   describeError,
+  describeRemapEntries,
   fetchWootingProfile,
   inspectSdk,
   installTap,
@@ -310,6 +311,17 @@ async function boot(guard: TapGuard): Promise<void> {
   };
 
   /**
+   * Log the remap keys the device did not adopt. The generic warning line only
+   * shows the first three warnings, so this gets its own line: the user needs
+   * the exact keys (name + hex hardCode) to know what stayed on the old layer.
+   */
+  const logRemapFailures = (remap: RestoreConfigResult['remap']): void => {
+    const failed = remap?.failed ?? [];
+    if (failed.length === 0) return;
+    log(t('logRemapNotAdopted', { keys: describeRemapEntries(failed, 8) }));
+  };
+
+  /**
    * Shared Wooting write segment for the share-code and file import paths.
    *
    * The import is a two-step pipeline: the extension first converts the
@@ -360,6 +372,7 @@ async function boot(guard: TapGuard): Promise<void> {
         travel: result.travel,
       }),
     );
+    logRemapFailures(result.remap);
     if (result.warnings.length > 0) {
       log(t('logWarnings', { warnings: result.warnings.slice(0, 3).join('; ') }));
     }
@@ -446,6 +459,7 @@ async function boot(guard: TapGuard): Promise<void> {
             cleared: result.features.cleared,
           }),
         );
+        logRemapFailures(result.remap);
         if (result.warnings.length > 0) {
           log(t('logWarnings', { warnings: result.warnings.slice(0, 3).join('; ') }));
         }

@@ -321,7 +321,7 @@ API 侧新增 `getKeyTravel(key)` / `setKeyTravel(key, patch)`，Playground 选�
 
 ### 9.9 写配置的可靠性
 
-- **写入确认**：`cmd 35` 等写命令可能返回成功但设备没有采纳。SDK 在 `settleMs`（默认 250ms）后回读该层，只对不一致的键重发一次；仍不一致抛 `TransportError`。对应 `verify: true`，Playground 默认开启并打印读回确认。
+- **写入确认**：`cmd 35` 等写命令可能返回成功但设备没有采纳。SDK 在 `settleMs`（默认 250ms）后回读该层，只对不一致的键重发一次；仍不一致时默认抛 `TransportError`，消息按「键名 (0x hardCode)」列出未采纳的键（最多 6 个）。批量还原可传 `onRemapVerifyFailure: 'warn'` 降级为 warning 并继续，Wooting 导入走这条路，面板会单独打印 `重映射未采纳：F11 (0x0B)、J (0x30)`。
 - **批量还原**：`restoreKeyboardConfig()` 默认开启 `verifyRemap`（`settleMs` 250ms），按 `writeGapMs` 300 / `featureGapMs` 500 / `featureClearGapMs` 1000 的节奏分批写入；高级键先清后写，写后回读 feature 列表，未采纳的键清理后重写一次，仍不一致记 `warnings`。`captureKeyboardConfig()` 对单层 `cmd 35` 读失败跳过该层并记 `warnings`，避免一个读不出来的层让整个备份失败。
 - **按键测试收尾**：按键测试（`cmd 2/3` stroke 或 `cmd 2/2` tap）会以约 50Hz 上报 `cmd 48` 行程流，必须发 `cmd 2/4 + 0xFF` 才回到正常键入。`disconnect()` 在关闭链路前补发结束命令；`kb.activeKeyTest` / `kb.ensureKeyTestStopped()` 暴露状态；Playground 在断开、`pagehide` 和所有写配置按钮前自动结束测试并记日志。
 - **「本次修改前」快照语义**：快照记录拍摄时刻设备上的值，不一定是出厂默认；恢复出厂用 `resetKeyRemap`，不要用「恢复到本次修改前」代替。

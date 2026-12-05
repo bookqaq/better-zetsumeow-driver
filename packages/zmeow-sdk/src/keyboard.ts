@@ -243,6 +243,13 @@ export interface RestoreRemapOptions {
    * (config restore) opt in.
    */
   readonly writeGapMs?: number;
+  /**
+   * What to do when a written key still does not read back after the single
+   * rewrite: `'throw'` (default) rejects with `TransportError`, `'report'`
+   * completes the call and fills {@link RemapRestoreResult.failed} so callers
+   * can tell the user which keys the device did not adopt.
+   */
+  readonly verifyFailure?: 'throw' | 'report';
 }
 
 /** One key that {@link ZetsuKeyboard.restoreRemapSnapshot} wrote (or would write). */
@@ -266,6 +273,12 @@ export interface RemapRestoreResult {
   readonly unchanged: number;
   /** Keys in the snapshot that the active layout does not know about. */
   readonly skipped: number;
+  /**
+   * Written keys the device still reports with their old usage after the
+   * single rewrite. Always empty unless the caller passed
+   * `verifyFailure: 'report'`; `'throw'` (the default) rejects instead.
+   */
+  readonly failed: readonly RemapRestoreEntry[];
 }
 
 export interface RSKeyOptions {
@@ -402,6 +415,29 @@ function normalizeRemapLayers(
     if (!result.includes(layer)) result.push(layer);
   }
   return result;
+}
+
+/** Minimal shape {@link describeRemapEntries} needs. */
+export interface RemapEntryLabel {
+  readonly hardCode: number;
+  readonly title: string;
+}
+
+/**
+ * `F11 (0x0B), J (0x30), …` for a remap failure message or warning.
+ *
+ * Truncated so a layer that rejects every key cannot flood the log; the caller
+ * still receives the complete list through {@link RemapRestoreResult.failed}.
+ */
+export function describeRemapEntries(
+  entries: readonly RemapEntryLabel[],
+  limit = 6,
+): string {
+  const shown = entries.slice(0, limit).map((entry) => {
+    const hex = entry.hardCode.toString(16).toUpperCase().padStart(2, '0');
+    return `${entry.title} (0x${hex})`;
+  });
+  return entries.length > limit ? `${shown.join(', ')}, …` : shown.join(', ');
 }
 
 function makeLayout(
@@ -1160,12 +1196,14 @@ export class ZetsuKeyboard {
     }
     const written: number[] = [];
     const expected = new Map<number, number>();
+    const titles = new Map<number, string>();
     for (const reference of list) {
       const key = this.resolveSourceKey(reference);
       const usage = mode === 'none' ? 0 : key.hidCode;
       await this.send(HidCommand.Remap, remapSetPayload(layer, key.hardCode, usage));
       written.push(key.hardCode);
       expected.set(key.hardCode, usage);
+      titles.set(key.hardCode, key.title);
     }
     const settleMs = options.settleMs ?? 0;
     if (options.verify) {
@@ -1174,8 +1212,12 @@ export class ZetsuKeyboard {
       const absentOk = mode === 'default' ? new Set(written) : undefined;
       const result = await this.verifyRemapWrites(layer, expected, settleMs, 0, absentOk);
       if (result.failed.length > 0) {
+        const failed = result.failed.map((hardCode) => ({
+          hardCode,
+          title: titles.get(hardCode) ?? 'unknown key',
+        }));
         throw new TransportError(
-          `The device kept the old mapping for ${result.failed.length} key(s) after a rewrite.`,
+          `The device kept the old mapping for ${result.failed.length} key(s) after a rewrite: ${describeRemapEntries(failed)}.`,
         );
       }
     } else if (settleMs > 0) {
@@ -1285,19 +1327,29 @@ export class ZetsuKeyboard {
       if (expected.size > 0) expectedByLayer.set(layer, expected);
     }
     const settleMs = options.settleMs ?? 0;
+    const failed: RemapRestoreEntry[] = [];
     if (!options.dryRun && options.verify) {
       for (const [layer, expected] of expectedByLayer) {
         const result = await this.verifyRemapWrites(layer as 0 | 1 | 2, expected, settleMs, writeGapMs);
-        if (result.failed.length > 0) {
-          throw new TransportError(
-            `The device kept the old mapping for ${result.failed.length} key(s) on layer ${layer} after a rewrite.`,
-          );
+        if (result.failed.length === 0) continue;
+        const failedKeys = new Set(result.failed);
+        const failedEntries = entries.filter(
+          (entry) => entry.layer === layer && failedKeys.has(entry.hardCode),
+        );
+        if (options.verifyFailure === 'report') {
+          failed.push(...failedEntries);
+          continue;
         }
+        const detail =
+          failedEntries.length > 0 ? `: ${describeRemapEntries(failedEntries)}` : '';
+        throw new TransportError(
+          `The device kept the old mapping for ${result.failed.length} key(s) on layer ${layer} after a rewrite${detail}.`,
+        );
       }
     } else if (settleMs > 0 && !options.dryRun) {
       await new Promise<void>((resolve) => setTimeout(resolve, settleMs));
     }
-    return { entries, written: entries.length, unchanged, skipped };
+    return { entries, written: entries.length, unchanged, skipped, failed };
   }
 
   async setLight(patch: SetLightPatch): Promise<void> {

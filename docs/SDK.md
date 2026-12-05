@@ -334,6 +334,7 @@ restoreRemapSnapshot(snapshot: RemapSnapshot, options?: {
   dryRun?: boolean;            // 只读并返回将要写入的差异
   settleMs?: number;           // 写后等待时间，默认 0
   verify?: boolean;            // 回读校验 + 一次重写
+  verifyFailure?: 'throw' | 'report';  // 重写后仍不一致：抛错（默认）或返回 failed
 }): Promise<RemapRestoreResult>
 ```
 
@@ -350,8 +351,11 @@ interface RemapRestoreResult {
   written: number;    // 实际写入的键数（与快照一致的键不会重写）
   unchanged: number;
   skipped: number;    // 当前布局不认识的键
+  failed: Array<RemapRestoreEntry>;  // verifyFailure:'report' 时未被设备采纳的键
 }
 ```
+
+- `verifyFailure: 'throw'`（默认）在某层写入未被采纳时抛 `TransportError`，错误消息带上未采纳的键（名称 + `0x` hardCode）；`'report'` 则不抛错，把同样的键放进 `failed` 供调用方记日志。
 
 - 只写与快照不同的键；`dryRun` 不发任何写报文。
 - 快照布局与当前布局不一致时抛 `ValidationError`（避免 65/79 键互相污染）。
@@ -564,6 +568,7 @@ try {
 | `FeatureKind` / `FeatureConfig` | 高级功能种类与配置 |
 | `TravelEntry` / `TravelConfigEntry` | 行程配置 |
 | `RemapSnapshot` / `RemapRestoreResult` / `RemapRestoreEntry` | 重映射快照与回滚结果 |
+| `describeRemapEntries` / `RemapEntryLabel` | 把未采纳的重映射键格式化成 `J (0x30), F11 (0x0B)` 供日志/报错使用 |
 | `KeyboardConfig` / `RestoreConfigResult` | JSON 配置备份与恢复结果 |
 | `LayoutOverlapInfo` | 布局重叠统计（`layoutOverlapInfo` 的返回值，见 14） |
 | `KeyboardEvents` | 事件载荷表 |
@@ -630,6 +635,7 @@ console.log(result.remap?.written, result.colors, result.travel, result.features
 可靠性默认值（针对固件可能「确认写入但不生效 / 静默丢弃」的行为，见 `docs/PROTOCOL.md` 9.9/9.10）：
 
 - `verifyRemap` 默认 **true**：每层写完等 `settleMs`（默认 250ms）回读，只对没写进去的键按驱动节奏重写一次；仍不一致抛 `TransportError`。显式传 `verifyRemap: false` 可关闭。
+- `onRemapVerifyFailure` 默认 `'throw'`；传 `'warn'` 时把未采纳的重映射键汇总成一条 warning（`Remap writes were not adopted: layer 1: F11 (0x0B), …`）并继续写行程/特性。Wooting 导入使用 `'warn'`，因为 profile 里可能包含设备 Fn 层不接受的目标。
 - `verifyTravel` 默认 **true**：`setTravelConfig` 先按官方 10ms / 5ms / `块数×10+100ms` 节奏写完并 settle，再回读行程表；丢写的键重写一次，仍不一致记 `warning`（不抛错）。
 - `writeGapMs` 默认 **300**（与官方驱动一致）：批量 `cmd 35` 写入之间留间隔。
 - `featureGapMs` 默认 **500**：高级键 set 后、单独 cancel 后、以及每次 `cmd 47` 读 feature 表前留的安静窗；`featureClearGapMs` 默认 **1000**（官方预清后 sleep(1000)，MPT 为 500；SDK 统一用保守值）：`cmd 47` 清除已有 feature 后到写新 feature 之间的间隔。连续紧贴的写入会被固件丢掉，也会把后续 `cmd 47` 读排进写队列导致超时。

@@ -836,6 +836,48 @@ test('restoreRemapSnapshot rejects a snapshot from another layout', async () => 
   );
 });
 
+test('restoreRemapSnapshot verifyFailure report returns the keys the device kept', async () => {
+  const { kb, transport } = await connected({ fMode: 65 });
+  const keyA = kb.keys.find((key) => key.textCode === 'KeyA');
+  assert.ok(keyA);
+  const device = attachRemapDevice(transport);
+  device.tables.set(0, new Map([[keyA.hardCode, 0x04]]));
+  device.dropWrites = 10;
+
+  const result = await kb.restoreRemapSnapshot(
+    { takenAt: 1, layout: 'compact65', layers: { 0: { [keyA.hardCode]: 0x3a } } },
+    { settleMs: 0, verify: true, verifyFailure: 'report' },
+  );
+
+  assert.equal(result.written, 1);
+  assert.deepEqual(
+    result.failed.map((entry) => entry.textCode),
+    ['KeyA'],
+  );
+  assert.equal(result.failed[0]?.hardCode, keyA.hardCode);
+});
+
+test('restoreRemapSnapshot names the keys it could not adopt', async () => {
+  const { kb, transport } = await connected({ fMode: 65 });
+  const keyA = kb.keys.find((key) => key.textCode === 'KeyA');
+  assert.ok(keyA);
+  const device = attachRemapDevice(transport);
+  device.tables.set(0, new Map([[keyA.hardCode, 0x04]]));
+  device.dropWrites = 10;
+
+  const hex = keyA.hardCode.toString(16).toUpperCase().padStart(2, '0');
+  await assert.rejects(
+    () =>
+      kb.restoreRemapSnapshot(
+        { takenAt: 1, layout: 'compact65', layers: { 0: { [keyA.hardCode]: 0x3a } } },
+        { settleMs: 0, verify: true },
+      ),
+    (error: unknown) =>
+      error instanceof TransportError &&
+      error.message.includes(`${keyA.title} (0x${hex})`),
+  );
+});
+
 test('setKeyRemap verify rewrites a report the device silently dropped', async () => {
   const { kb, transport } = await connected({ fMode: 65 });
   const keyA = kb.keys.find((key) => key.textCode === 'KeyA');

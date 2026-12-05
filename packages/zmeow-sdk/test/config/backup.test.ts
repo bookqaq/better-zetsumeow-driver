@@ -9,7 +9,7 @@ import {
   validateKeyboardConfig,
 } from '../../src/config/index.ts';
 import { KEY_LAYOUTS, ZETSU63_PRODUCT } from '../../src/generated/product-zetsu63.ts';
-import { ValidationError } from '../../src/errors.ts';
+import { TransportError, ValidationError } from '../../src/errors.ts';
 import type { ConfigKeyboard, KeyboardConfig } from '../../src/config/types.ts';
 import type {
   FeatureConfig,
@@ -84,6 +84,8 @@ class FakeKeyboard implements ConfigKeyboard {
   readonly failLayers = new Set<0 | 1 | 2>();
   /** When true, `getFeatures` rejects — for the cmd 47 fault-tolerance tests. */
   failFeatures = false;
+  /** hardCodes whose remap write is silently not adopted (verify tests). */
+  readonly failRemapWrites = new Set<number>();
   /** hardCodes whose first travel write is silently dropped (verify tests). */
   readonly dropTravelOnce = new Set<number>();
   /** hardCodes whose travel writes are always dropped (verify tests). */
@@ -94,6 +96,7 @@ class FakeKeyboard implements ConfigKeyboard {
     readonly settleMs?: number;
     readonly verify?: boolean;
     readonly writeGapMs?: number;
+    readonly verifyFailure?: 'throw' | 'report';
   } | null = null;
 
   calls: string[] = [];
@@ -175,6 +178,7 @@ class FakeKeyboard implements ConfigKeyboard {
       readonly settleMs?: number;
       readonly verify?: boolean;
       readonly writeGapMs?: number;
+      readonly verifyFailure?: 'throw' | 'report';
     } = {},
   ): Promise<RemapRestoreResult> {
     this.calls.push('restoreRemapSnapshot');
@@ -184,6 +188,7 @@ class FakeKeyboard implements ConfigKeyboard {
     let unchanged = 0;
     let skipped = 0;
     const entries: RemapRestoreResult['entries'][number][] = [];
+    const failed: RemapRestoreResult['failed'][number][] = [];
     for (const layer of layers) {
       const table = snapshot.layers[layer];
       if (!table) continue;
@@ -199,19 +204,29 @@ class FakeKeyboard implements ConfigKeyboard {
           unchanged += 1;
           continue;
         }
-        this.remaps[layer]!.set(hardCode, to);
         written += 1;
-        entries.push({
+        const entry = {
           layer,
           hardCode,
           title: key.title,
           textCode: key.textCode,
           from,
           to,
-        });
+        };
+        if (this.failRemapWrites.has(hardCode)) {
+          failed.push(entry);
+        } else {
+          this.remaps[layer]!.set(hardCode, to);
+          entries.push(entry);
+        }
       }
     }
-    return { entries, written, unchanged, skipped };
+    if (failed.length > 0 && options.verifyFailure !== 'report') {
+      throw new TransportError(
+        `The device kept the old mapping for ${failed.length} key(s) after a rewrite.`,
+      );
+    }
+    return { entries, written, unchanged, skipped, failed };
   }
   async setTravelConfig(entries: readonly TravelConfigEntry[]): Promise<void> {
     this.calls.push(`setTravelConfig:${entries.length}`);
@@ -399,6 +414,39 @@ test('restore writes every captured setting', async () => {
   assert.equal(target.features.has(45), false);
   assert.equal(target.winLock, true);
   assert.equal(target.lightSleep, 30);
+});
+
+test('restore reports remap keys the device did not adopt as a warning', async () => {
+  const config = await captureKeyboardConfig(populated());
+  const target = new FakeKeyboard();
+  target.failRemapWrites.add(42);
+
+  const result = await restoreKeyboardConfig(target, config, { onRemapVerifyFailure: 'warn' });
+
+  assert.equal(result.remap?.failed.length, 1);
+  assert.equal(result.remap?.failed[0]?.hardCode, 42);
+  const warning = result.warnings.find((line) => line.startsWith('Remap writes were not adopted'));
+  assert.ok(warning, 'unadopted keys must be reported');
+  assert.match(warning, /layer 0: A \(0x2A\)/);
+  assert.ok(
+    target.calls.some((call) => call.startsWith('setTravelConfig:')),
+    'travel still restored after a tolerated remap failure',
+  );
+});
+
+test('restore still rejects unadopted remap keys by default', async () => {
+  const config = await captureKeyboardConfig(populated());
+  const target = new FakeKeyboard();
+  target.failRemapWrites.add(42);
+
+  await assert.rejects(
+    () => restoreKeyboardConfig(target, config),
+    (error: unknown) => error instanceof TransportError,
+  );
+  assert.ok(
+    !target.calls.some((call) => call.startsWith('setTravelConfig:')),
+    'the default throw aborts before travel',
+  );
 });
 
 test('restore rejects a layout mismatch unless explicitly allowed', async () => {

@@ -20,8 +20,10 @@ export {
 } from './share.ts';
 export type { FetchWootingShareOptions } from './share.ts';
 export {
+  WOOTING_KEYCODE_NAMES_TABLE,
   WOOTING_KEYCODE_USAGE_TABLE,
   isKnownWootingKeycode,
+  wootingKeycodeName,
   wootingKeycodeToUsage,
 } from './keycodes.ts';
 export {

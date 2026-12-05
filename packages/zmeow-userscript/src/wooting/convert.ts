@@ -15,7 +15,7 @@ import type {
   KeyboardConfigFeature,
   TravelEntry,
 } from '@bookqaq/zmeow-sdk';
-import { wootingKeycodeToUsage } from './keycodes.ts';
+import { wootingKeycodeName, wootingKeycodeToUsage } from './keycodes.ts';
 import {
   WOOTING_MODELS,
   defaultLayoutForWooting,
@@ -111,8 +111,9 @@ export function convertWootingProfile(
       const usage = wootingKeycodeToUsage(entry.value);
       if (usage === null) {
         unknownKeycodes += 1;
+        const name = wootingKeycodeName(entry.value);
         warnings.push(
-          `Skipped Wooting keycode ${entry.value} at row ${entry.index.rowNr}, col ${entry.index.colNr} (${textCode}).`,
+          `Skipped Wooting keycode ${entry.value}${name === null ? '' : ` (${name})`} at row ${entry.index.rowNr}, col ${entry.index.colNr} (${textCode}).`,
         );
         continue;
       }

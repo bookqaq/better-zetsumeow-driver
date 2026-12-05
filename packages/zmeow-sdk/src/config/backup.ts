@@ -20,10 +20,12 @@ import type {
   LightState,
   TravelEntry,
 } from '../types.ts';
+import { describeRemapEntries } from '../keyboard.ts';
 import type {
   KeyColorInput,
   RemapRestoreResult,
   RemapSnapshot,
+  RemapRestoreEntry,
   TravelConfigEntry,
 } from '../keyboard.ts';
 import {
@@ -348,9 +350,13 @@ export async function restoreKeyboardConfig(
       settleMs: options.settleMs ?? (verifyRemap ? 250 : 0),
       verify: verifyRemap,
       writeGapMs: options.writeGapMs ?? 300,
+      verifyFailure: options.onRemapVerifyFailure === 'warn' ? 'report' : 'throw',
     });
     if (remap.skipped > 0) {
       warnings.push(`Skipped ${remap.skipped} remap entries the active layout does not know`);
+    }
+    if (remap.failed.length > 0) {
+      warnings.push(`Remap writes were not adopted: ${groupFailedRemapKeys(remap.failed)}`);
     }
   }
 
@@ -852,6 +858,19 @@ async function findTravelMismatches(
 
 function delay(ms: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+/** `layer 1: F11 (0x0B), J (0x30)` — grouped by layer for one warning line. */
+function groupFailedRemapKeys(failed: readonly RemapRestoreEntry[]): string {
+  const byLayer = new Map<number, RemapRestoreEntry[]>();
+  for (const entry of failed) {
+    const list = byLayer.get(entry.layer);
+    if (list) list.push(entry);
+    else byLayer.set(entry.layer, [entry]);
+  }
+  return [...byLayer.entries()]
+    .map(([layer, entries]) => `layer ${layer}: ${describeRemapEntries(entries)}`)
+    .join('; ');
 }
 
 function normalizeLayers(layers: readonly (0 | 1 | 2)[]): (0 | 1 | 2)[] {

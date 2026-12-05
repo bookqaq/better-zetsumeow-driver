@@ -84,7 +84,10 @@ Wootility Web v5.4.2 的分享 profile 先经过 Wootility 自身的迁移，再
 | gamepad | 不可 | Zetsu 无等价协议 |
 | lightbar | 不可 | Zetsu 无等价设置 |
 | tachyon / digital / tick rate | 不可 | Zetsu 无等价设置；记 warning |
-| 系统 / 配置切换 / 多媒体特殊键 | 部分 | 有 Zetsu usage 的键映射；其余记 warning |
+| 媒体 / 音量 / 键盘亮度 | 完全 | 上一首、下一首、播放/暂停、停止、静音、音量± 映射到 Zetsu 多媒体键；键盘亮度± 映射到 Zetsu 亮度键 |
+| 系统 / 浏览器功能 | 部分 | 媒体播放器、Email、计算器、我的电脑、网页搜索/主页/后退/刷新/书签可映射；网页前进、关机、睡眠、屏幕控制、Launchpad、显示器亮度± 无 Zetsu 对应，记 warning |
+| 配置切换 / Fn / 锁定 | 不可 | P1–P4、Mode、Cycle、Fn Lock、Key Lock、Fn 2/Fn 3 无 Zetsu 对应（Zetsu 只有一个 Fn 层），跳过并记 warning |
+| 鼠标键（Wooting 1–5 键） | 不可 | Zetsu 有鼠标键目标，但 Wooting 的 5 个鼠标键语义未对齐，暂不映射 |
 | profile 元数据 | 不可 | 只进入 warning，不写设备 |
 
 ### 两键功能的键对规则
@@ -103,6 +106,7 @@ SOCD 和 RS 都是一对两键的功能。导入时：
 - ISO / JIS 的额外键没有 Zetsu cell 时跳过并 warning。
 - AKC 不支持按层作用域；`akc.layer != 0` 的条目跳过并 warning。
 - `restoreOptions` 按 profile 内容决定是否写灯效/高级键：没有静态键色时 `restoreLight` / `restoreKeyColors` 为 `false`；没有高级键时 `restoreFeatures` 为 `false`；`clearExtraFeatures` 保持 `false`。
+- 导入路径带 `onRemapVerifyFailure: 'warn'`：某层重映射写入未被设备采纳时（例如 Fn 层拒绝媒体 usage），还原不中断，警告和面板日志会列出具体按键（名称 + `0x` hardCode），其余行程/键色照常写入。
 - DEBUG 构建下载的中间 JSON 不携带 `restoreOptions`；离线还原无静态颜色的 profile 时需显式关闭灯效写入。
 
 ## 6. 相关代码

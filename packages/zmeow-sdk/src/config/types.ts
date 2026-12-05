@@ -119,6 +119,7 @@ export interface ConfigKeyboard {
       readonly settleMs?: number;
       readonly verify?: boolean;
       readonly writeGapMs?: number;
+      readonly verifyFailure?: 'throw' | 'report';
     },
   ): Promise<RemapRestoreResult>;
   setTravelConfig(entries: readonly TravelConfigEntry[]): Promise<void>;
@@ -214,6 +215,13 @@ export interface RestoreConfigOptions {
   readonly featureClearGapMs?: number;
   /** Allow restoring a compact65 backup on extended79 (or vice versa). */
   readonly allowLayoutMismatch?: boolean;
+  /**
+   * What to do when a remapped key is still not adopted after the single
+   * rewrite: `'throw'` (default) aborts the restore, `'warn'` records a
+   * warning that names the keys and continues with travel/features. Use
+   * `'warn'` for imports where a partly unsupported profile must not fail.
+   */
+  readonly onRemapVerifyFailure?: 'throw' | 'warn';
   /** `skip` records a warning for DKS/unsupported feature kinds; `error` aborts. */
   readonly onUnsupportedFeature?: 'skip' | 'error';
 }
