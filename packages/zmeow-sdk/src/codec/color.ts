@@ -1,19 +1,11 @@
-/**
- * RGB / RGB565 colour helpers.
- *
- * `#RRGGBB` is the public colour format (see {@link HexColor}); RGB565 is what
- * the QMK-style light and key-colour payloads store.
- */
+/** RGB helpers: `#RRGGBB` is the public format, RGB565 is what light/key-colour payloads store. */
 import { ValidationError } from '../errors.ts';
 import { numToUint8, toHexByte } from './bytes.ts';
 import type { HexColor } from '../types.ts';
 
 const HEX_COLOUR = /^#?([0-9a-fA-F]{6})$/;
 
-/**
- * Parses a `#RRGGBB` colour. The leading `#` is optional, the six digits are
- * not. Throws {@link ValidationError} for anything else.
- */
+/** Parse a `#RRGGBB` colour (the `#` is optional); throws {@link ValidationError} otherwise. */
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const match = HEX_COLOUR.exec(hex.trim());
   if (!match?.[1]) {

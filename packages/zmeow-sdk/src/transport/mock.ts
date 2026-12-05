@@ -1,7 +1,4 @@
-/**
- * In-memory {@link Transport} used by tests and by consumers that want to drive
- * the SDK without hardware.
- */
+/** In-memory {@link Transport} for tests and hardware-free consumers. */
 
 import { NotConnectedError, TransportError } from '../errors.ts';
 import type { FrameListener, Transport } from './types.ts';
@@ -17,10 +14,7 @@ export interface MockTransportOptions {
   readonly sendDelayMs?: number;
 }
 
-/**
- * Loopback transport: outgoing frames are recorded in {@link sent}, incoming
- * frames are injected with {@link emit}.
- */
+/** Loopback transport: sends are recorded in {@link sent}, inbound frames are injected with {@link emit}. */
 export class MockTransport implements Transport {
   readonly kind = 'mock' as const;
 

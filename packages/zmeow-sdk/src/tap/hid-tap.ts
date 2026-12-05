@@ -1,10 +1,6 @@
 /**
- * Passive/rewriting WebHID tap.
- *
- * Installs wrappers on `HIDDevice.prototype` so every page that calls
- * `sendReport()` / assigns `oninputreport` is observed without handing the SDK
- * a second device handle. The wrappers can rewrite or drop frames, but they
- * never call `open()`, `close()` or `forget()` themselves.
+ * Passive/rewriting WebHID tap: wraps `HIDDevice.prototype` so page traffic is observed without a
+ * second handle; the wrappers never call `open()`, `close()` or `forget()`.
  */
 
 import { NotConnectedError, UnsupportedError, ValidationError } from '../errors.ts';
@@ -45,10 +41,8 @@ interface HidPrototype {
 }
 
 /**
- * Copy bytes regardless of the value's realm: a page-world TypedArray/DataView
- * is not `instanceof` this realm's `Uint8Array` when the tap runs in an
- * isolated userscript world, but the internal buffer slot is still readable
- * (`ArrayBuffer.isView` checks the slot, not the prototype chain).
+ * Copy bytes realm-safely: a page-world TypedArray is not `instanceof` this realm's `Uint8Array` in
+ * an isolated userscript world, but `ArrayBuffer.isView` reads its buffer slot regardless.
  */
 function copyBytes(data: unknown): Uint8Array | null {
   if (ArrayBuffer.isView(data)) {
@@ -63,12 +57,7 @@ function isError(value: unknown): value is Error {
   return value instanceof Error;
 }
 
-/**
- * HID tap for one product.
- *
- * Call {@link install} once per page; {@link stop} restores the prototypes and
- * makes any still-attached page handler pass through untouched.
- */
+/** HID tap for one product; {@link install} once per page, {@link stop} restores the prototypes. */
 export class HidTap {
   private readonly product: HidTapOptions['product'];
   private readonly options: HidTapOptions;
@@ -463,11 +452,7 @@ export class HidTap {
     });
   }
 
-  /**
-   * Observe one input report once, regardless of whether the page uses the
-   * `oninputreport` property or `addEventListener`. Returns the rewrite
-   * decision for the page handler wrappers to consume.
-   */
+  /** Observe one input report once whether the page uses `oninputreport` or `addEventListener`. */
   private processInput(
     device: HidDeviceLike,
     event: unknown,

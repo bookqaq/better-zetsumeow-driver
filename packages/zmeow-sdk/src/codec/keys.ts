@@ -1,17 +1,7 @@
-/**
- * HID usage code encoding.
- *
- * HID usages above 255 need two bytes. The arithmetic version below always
- * produces the big-endian pair the firmware expects.
- */
+/** HID usage encoding; usages above 255 need two big-endian bytes. */
 import { numToUint8_2B } from './bytes.ts';
 
-/**
- * Encodes a HID usage as 2 bytes.
- *
- * `hidCode <= 255` becomes `[0, code]`; anything
- * larger becomes big-endian `[hi, lo]`.
- */
+/** Encode a HID usage as 2 bytes: `[0, code]` up to 255, otherwise big-endian `[hi, lo]`. */
 export function hidCodeToBytes(hidCode: number): [number, number] {
   if (hidCode <= 0xff) return [0, hidCode & 0xff];
   return numToUint8_2B(hidCode);

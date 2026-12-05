@@ -1,10 +1,4 @@
-/**
- * Shared public types for the ZetsuMeow SDK.
- *
- * These types are the contract between the protocol layer (frames / commands /
- * response decoding), the transport layer and the client ({@link ZetsuKeyboard}).
- * Keep them free of DOM types so the package stays testable under plain Node.
- */
+/** Shared public types; keep them DOM-free so the protocol layer stays Node-testable. */
 
 export type HexColor = `#${string}`;
 
@@ -181,10 +175,8 @@ export interface TravelEntry {
   /** Actuation point, mm. */
   readonly pressMm: number;
   /**
-   * Rapid-trigger release sensitivity in mm for `fast` keys; for normal keys
-   * the firmware ignores it, so it equals {@link pressMm}. This is the legacy
-   * single-value field: when {@link travelDownMm}/{@link travelUpMm} are
-   * present they take precedence.
+   * Rapid-trigger sensitivity mm for `fast` keys (equals {@link pressMm} otherwise); the legacy
+   * single value — {@link travelDownMm}/{@link travelUpMm} take precedence.
    */
   readonly releaseMm: number;
   /** Fast-trigger press/re-trigger travel (`travel_down`), mm. */

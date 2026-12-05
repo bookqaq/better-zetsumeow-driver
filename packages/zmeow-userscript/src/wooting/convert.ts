@@ -1,10 +1,6 @@
 /**
- * Wooting share profile -> Zetsu settings plan.
- *
- * The conversion is intentionally pure: it does not touch a device. The plan
- * always targets the profile's native layout; call {@link wootingProfileToConfig}
- * to turn it into a `KeyboardConfig` backup document that the SDK restore path
- * can write.
+ * Wooting share profile → Zetsu settings plan (pure, no device); always targets
+ * the profile's native layout. `wootingProfileToConfig` turns it into a backup.
  */
 
 import { ValidationError, KEY_LAYOUTS } from '@bookqaq/zmeow-sdk';
@@ -45,11 +41,7 @@ const WOOTING_MIN_PRESS_MM = 0.1;
 const ZETSU_MAX_PRESS_MM = 4.0;
 const DEFAULT_RT_SENSITIVITY_MM = 0.1;
 
-/**
- * Convert a share response into a device-independent plan.
- *
- * @param input raw response text, `{data}` wrapper, or the profile object
- */
+/** Convert raw response text, a `{data}` wrapper, or a profile object into a device-independent plan. */
 export function convertWootingProfile(
   input: string | WootingProfile,
   options: WootingImportOptions = {},
@@ -57,9 +49,8 @@ export function convertWootingProfile(
   const profile = parseWootingShare(input);
   const source = summarizeWootingProfile(profile);
   const model = WOOTING_MODELS[source.model];
-  // The plan always targets the profile's native layout (60HE -> compact65,
-  // 80HE -> extended79); restoring onto a different layout is the SDK restore
-  // path's job (it filters every write against the active layout).
+  // Always the profile's native layout (60HE → compact65, 80HE → extended79);
+  // cross-layout restores are the SDK restore path's job.
   const layout = defaultLayoutForWooting(source.model);
   const layoutDef = KEY_LAYOUTS[layout];
   if (!layoutDef) throw new ValidationError(`Unknown target layout ${String(layout)}`);
@@ -207,9 +198,8 @@ export function convertWootingProfile(
     warnings.push('Wooting lightbar settings are not supported and were skipped.');
   }
   if (Array.isArray(profile.remap)) {
-    // Zetsu has a single Fn layer: the import asks for the base layer plus the
-    // first Fn layer (0/1), so any other Wooting remap layer (Fn2 / layer 2 and
-    // beyond) is ignored even when the profile carries entries for it.
+    // Zetsu has one Fn layer: only the requested base/Fn1 layers are imported;
+    // any other Wooting remap layer is ignored even when the profile has entries.
     const ignoredLayers: number[] = [];
     profile.remap.forEach((entries, layer) => {
       if (Array.isArray(entries) && entries.length > 0 && !layers.some((requested) => requested === layer)) {
@@ -244,13 +234,8 @@ export function convertWootingProfile(
 }
 
 /**
- * Wooting SOCD enum -> Zetsu `first1`/`first2`.
- *
- * Zetsu's UI mapping (from the official driver):
- *   1,1 = last input priority; 1,0 = first-key absolute; 0,1 = second-key
- *   absolute; 0,0 = neutral.
- * Wooting uses 4=last input, 3=secondary priority, 2=absolute priority,
- * 1=neutral, 0=both/disabled.
+ * Wooting SOCD enum → Zetsu `first1`/`first2`. Zetsu's UI: 1,1 = last input,
+ * 1,0 = first key absolute, 0,1 = second key absolute, 0,0 = neutral.
  */
 const WOOTING_SOCD_PRIORITY: Readonly<
   Record<number, { readonly first1: 0 | 1; readonly first2: 0 | 1 }>
@@ -271,13 +256,9 @@ function createPairClaims(): PairClaims {
 }
 
 /**
- * Claim an unordered two-key advanced feature (SOCD / Rappy Snappy).
- *
- * Wooting can store a pair once per direction or even bind one key into
- * several pairs. Zetsu's SOCD/RS commands describe one physical pair, so a key
- * may only participate in one pair of a given feature and each unordered pair
- * may only be imported once. First occurrence wins; later duplicates/conflicts
- * are reported instead of being written twice.
+ * Claim an unordered two-key feature (SOCD / RS): Zetsu describes one physical
+ * pair, so a key may only join one pair and each unordered pair only once.
+ * First occurrence wins; later duplicates/conflicts are reported.
  */
 function claimPair(
   claims: PairClaims,
@@ -542,25 +523,19 @@ function convertActuation(
     analog !== undefined && typeof analog.actPoint === 'number' ? analog.actPoint : undefined;
   const hasGlobalActPoint = globalActPoint !== undefined;
 
-  // Wootility profiles use several analog scales:
-  //  - v12/v14 share responses use millimetres;
-  //  - v15 local exports use 1/4096 mm integers;
-  //  - v12 stores custom actuations in 0.1 mm steps while v14 stores mm.
-  // Detect from the magnitude first; 4 mm is the hardware maximum, so a value
-  // above it cannot be a millimetre value. `version` then disambiguates the
+  // Wootility analog scales differ by version: v12/v14 share responses use
+  // millimetres, v15 local exports use 1/4096 mm, and v12 custom actuations use
+  // 0.1 mm steps while v14 uses mm. Detect by magnitude first (4 mm is the
+  // hardware max, so a larger value cannot be mm); `version` then disambiguates
   // integer custom-actuation values (v12 `1` = 0.1 mm, v14 `1` = 1.0 mm).
-  // With no global actPoint, use the mm path: `customActuationMm` still handles
-  // the v15 integer scale by magnitude, and the v12/v14 rules stay intact.
   const mmScale = globalActPoint !== undefined ? isMillimetreScale(globalActPoint) : true;
   const globalPress =
     globalActPoint !== undefined
       ? clampPress(normalizeAnalogMm(globalActPoint, version), warnings, 'global actPoint')
       : undefined;
-  // Wooting Split Sensitivity:
-  //   primary `rapidTriggerSensitivity`          = KEY PRESS - ACTIVATE (`travel_down`)
-  //   secondary `rapidTriggerSecondarySensitivity` = KEY RELEASE - DEACTIVATE (`travel_up`)
-  // Zetsu's `travelDownMm` is the press/re-trigger travel and `travelUpMm`
-  // is the release/reset travel, so the two Wooting values map straight across.
+  // Wooting Split Sensitivity: `rapidTriggerSensitivity` = press - activate,
+  // `rapidTriggerSecondarySensitivity` = release - deactivate; they map
+  // straight to Zetsu `travelDownMm` / `travelUpMm`.
   const globalPressSensitivity =
     analog !== undefined && typeof analog.rapidTriggerSensitivity === 'number'
       ? normalizeAnalogMm(analog.rapidTriggerSensitivity, version)
@@ -571,10 +546,8 @@ function convertActuation(
       ? normalizeAnalogMm(secondary, version)
       : globalPressSensitivity;
   const globalRapidTrigger = analog?.rapidTrigger === true;
-  // Wooting's strict actuation range limits RT to the first actuation window;
-  // Zetsu expresses the opposite (full-range RT) as fastOut = 0. Version 0
-  // predates the migration that inverted this flag, so its old boolean means
-  // the opposite.
+  // Strict actuation range limits RT; Zetsu expresses full-range RT as
+  // fastOut = 0. Version 0 predates the migration that inverted this flag.
   const globalStrict =
     analog === undefined
       ? undefined
@@ -607,9 +580,8 @@ function convertActuation(
   for (const entry of analogPerKey(analog)) {
     const id = cellId(entry.index.rowNr, entry.index.colNr);
     const setting = entry.value;
-    // Older profiles store `true`/`false`; newer ones store
-    // `{ sensitivity, secondarySensitivity, strictActuationRange }`.
-    // `false` is an explicit per-key OFF and must win over global RT.
+    // Older profiles store true/false; newer ones store an object. `false` is
+    // an explicit per-key OFF and must win over global RT.
     if (setting === false) {
       perKey.set(id, {
         down: globalPressSensitivity,
@@ -652,9 +624,8 @@ function convertActuation(
     );
   }
 
-  // A physical key can occupy several Wooting matrix cells (the 60HE Space is
-  // five). Collect the explicit per-cell settings first so a custom actuation
-  // or RT entry on a later cell is not swallowed by the first cell.
+  // A physical key can occupy several Wooting matrix cells (60HE Space: five);
+  // collect per-cell settings first so later cells are not swallowed.
   interface KeySource {
     readonly key: KeyDef;
     customValue?: number;
@@ -701,17 +672,14 @@ function convertActuation(
       up: globalReleaseSensitivity,
       fast: false,
     };
-    // A per-key strict value wins over the global one, including the legacy
-    // version-0 inversion.
+    // A per-key strict value wins over the global one, including the v0 inversion.
     const strict =
       version === 0 && rt?.strict !== undefined
         ? !rt.strict
         : (rt?.strict ?? globalStrict);
     const fastOutMm = strict === false ? 0 : pressMm;
-    // Wooting has no Zetsu-style top/bottom anti-touch dead zones. Leaving
-    // the 0.2 mm default here pushes the effective trigger deeper and makes
-    // the minimum 0.1 mm actuation unusable; imported profiles therefore
-    // always clear both zones.
+    // Wooting has no Zetsu dead zones; the 0.2 mm default would push the
+    // effective trigger deeper, so imported profiles clear both zones.
     result[key.hardCode] = {
       hardCode: key.hardCode,
       pressMm,
@@ -737,20 +705,13 @@ function analogPerKey(
   return Array.isArray(analog?.perKeyRapidTrigger) ? analog.perKeyRapidTrigger : [];
 }
 
-/**
- * Wootility brightness (0..255) -> Zetsu light brightness (0..10), the same
- * scale the key-colour brightness uses. Exported for the backup builder, which
- * needs it for the `light` block (not only per-key colours).
- */
+/** Wootility brightness (0..255) → Zetsu light brightness (0..10), matching the key-colour scale. */
 export function wootingBrightness(rgb: WootingRgb): number {
   if (typeof rgb.brightness !== 'number' || !Number.isFinite(rgb.brightness)) return 10;
   return Math.max(0, Math.min(10, Math.round(rgb.brightness / 25.5)));
 }
 
-/**
- * Local replacement for the SDK's internal `rgbToHex` (not on the public
- * surface): three channels as an upper-case `#RRGGBB` string.
- */
+/** Local `#RRGGBB` helper (the SDK's `rgbToHex` is not on the public surface). */
 function rgbToHex(r: number, g: number, b: number): HexColor {
   const byte = (value: number): string => (value & 0xff).toString(16).padStart(2, '0').toUpperCase();
   return `#${byte(r)}${byte(g)}${byte(b)}`;
@@ -774,18 +735,14 @@ function clampRelease(value: number): number {
   return Math.max(0, Math.min(ZETSU_MAX_PRESS_MM, Math.round(value * 100) / 100));
 }
 
-/** True when the value is small enough to be a millimetre reading. */
 function isMillimetreScale(value: number): boolean {
   return Number.isFinite(value) && value > 0 && value <= ZETSU_MAX_PRESS_MM;
 }
 
 /**
- * Normalize a Wooting analog reading to millimetres.
- *
- * Profile versions 0..2 predate the "sensitivities into MM resolution"
- * migration and store the value as 8-bit 0..255 over the 0..4 mm range
- * (`255 = 4.0 mm`). Versions 3..8 store millimetres; newer devices may store
- * 14-bit integers (1/4096 mm). Magnitude detection covers the latter two.
+ * Normalize a Wooting analog reading to millimetres: versions 0..2 use the
+ * legacy 8-bit 0..255 over 0..4 mm (`255 = 4.0 mm`), 3..8 store millimetres,
+ * newer devices may store 1/4096 mm integers (magnitude-detected).
  */
 function normalizeAnalogMm(value: number, version: number | undefined): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -798,11 +755,8 @@ function normalizeAnalogMm(value: number, version: number | undefined): number {
 }
 
 /**
- * Normalize a custom actuation value.
- *
- * v0..v2 use the old 8-bit analog scale for actuation as well; v12 share
- * responses use 0.1 mm steps (`1` = 0.1 mm), v14 share responses use
- * millimetres (`0.7`, `1`, `2`), and v15 exports use 1/4096 mm integers.
+ * Normalize a custom actuation value: v0..v2 use the legacy 8-bit scale, v12
+ * uses 0.1 mm steps (`1` = 0.1 mm), v14 millimetres, v15 1/4096 mm integers.
  */
 function customActuationMm(value: number, mmScale: boolean, version: number | undefined): number {
   if (version !== undefined && version < 3) {

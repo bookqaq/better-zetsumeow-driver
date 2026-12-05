@@ -96,8 +96,7 @@ function installProductTable(bag: DeviceBag, port: FakeSerialPort): () => void {
 
 test('ZetsuTap captures devices from the injected page window (Tampermonkey sandbox)', async () => {
   const bag = makeDeviceBag();
-  // The device record lives ONLY on the fake page window — the sandbox's own
-  // globalThis has no `data`, mirroring an isolated userscript world.
+  // The device record lives only on the fake page window; `globalThis` has no `data`.
   const pageWindow = {
     data: {
       keys_product_list: [],
@@ -110,9 +109,7 @@ test('ZetsuTap captures devices from the injected page window (Tampermonkey sand
     autoFingerprint: false,
   });
   try {
-    // start() polls the page window immediately; the matching device/port on
-    // the fake page window must be captured even though globalThis.data is
-    // absent.
+    // start() polls the page window immediately and must capture the device there.
     assert.equal(tap.status.hid.connected, true);
     assert.equal(tap.status.serial.attached, true);
   } finally {

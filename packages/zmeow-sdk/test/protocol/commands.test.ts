@@ -293,8 +293,7 @@ test('commands: travel values above 6.5535 mm are rejected', () => {
     () => travelSetPayloads([{ ...TRAVEL_ENTRIES[0]!, deadUpMm: 6.6 }], 1),
     ValidationError,
   );
-  // The limit itself is fine; travel occupies payload bytes 8..9. 6.5535 mm is
-  // quantised down to 6.55 mm (0xffdc) by the 0.01 mm grid.
+  // 6.5535 mm quantises to 6.55 mm (0xffdc) on the 0.01 mm grid; payload bytes 8..9.
   const payloads = travelSetPayloads([{ ...TRAVEL_ENTRIES[0]!, travelMm: 6.5535 }], 1);
   assert.deepEqual(payloads[0]?.slice(8, 10), [0xff, 0xdc]);
   const maxStep = travelSetPayloads([{ ...TRAVEL_ENTRIES[0]!, travelMm: 6.55 }], 1);

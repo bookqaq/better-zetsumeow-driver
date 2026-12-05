@@ -1,15 +1,4 @@
-/**
- * ZetsuKeyboard — the high level client.
- *
- * Wraps the WebHID link, resolves the active key layout from the device
- * (`cmd 2/19`, 65 keys vs 79 keys with the F-row module) and exposes the
- * feature setters/getters extracted from the ZetsuMeow web driver.
- *
- * Screen (Web Serial) is optionally attached through a lazily created
- * {@link ZetsuScreen} handle: connecting the keyboard never touches the serial
- * API, exactly like the original driver where the screen link is opened only
- * after the user enters the screen section and clicks "connect screen".
- */
+/** High-level client: WebHID link, key layout (`cmd 2/19`), feature setters/getters. */
 
 import { Emitter } from './emitter.ts';
 import type { Listener } from './emitter.ts';
@@ -104,11 +93,8 @@ const DEFAULT_TIMEOUT_MS = 800;
 const DEFAULT_RETRIES = 2;
 
 /**
- * `cmd 41` write pacing: wait 10 ms before chunking, wait 5 ms before every
- * chunk, then settle for `chunks * 10 + 100` ms. The firmware processes travel
- * writes asynchronously and silently drops close chunks; issuing the next read
- * before the settle can leave it queued behind the write work and time out
- * (docs/PROTOCOL.md 9.10).
+ * `cmd 41` pacing: 10 ms lead, 5 ms per chunk, `chunks * 10 + 100` ms settle; without it a
+ * following read queues behind the write work and times out (docs/PROTOCOL.md 9.10).
  */
 const TRAVEL_WRITE_LEAD_MS = 10;
 const TRAVEL_WRITE_CHUNK_GAP_MS = 5;
@@ -171,12 +157,7 @@ export interface KeyColorInput {
 export interface SetRemapOptions {
   /** 0 = base layer, 1/2 = Fn layers. */
   readonly layer?: 0 | 1 | 2;
-  /**
-   * Read the layer back after writing and rewrite the key once if the value did
-   * not stick. The firmware occasionally acknowledges a `cmd 35` write without
-   * applying it (more likely while it streams multi-frame reports), which looks
-   * exactly like "the remap did nothing". Costs one extra `cmd 35` series.
-   */
+  /** Read back and rewrite once if the write did not stick; costs an extra `cmd 35` series. */
   readonly verify?: boolean;
   /** Milliseconds to wait before the verification read. Default 250. */
   readonly settleMs?: number;
@@ -185,12 +166,7 @@ export interface SetRemapOptions {
 export interface ResetRemapOptions {
   /** 0 = base layer, 1/2 = Fn layers. */
   readonly layer?: 0 | 1 | 2;
-  /**
-   * `default` writes the key's own HID usage from the layout table
-   * (the factory function of that key); `none` writes usage 0, which clears
-   * the override on that layer (the firmware reports 0 for most Fn-layer keys
-   * out of the box).
-   */
+  /** `default` writes the key's own usage, `none` clears the override (usage 0). */
   readonly mode?: 'default' | 'none';
   /** Milliseconds to wait before the caller re-reads the map. Default 0. */
   readonly settleMs?: number;
@@ -198,13 +174,7 @@ export interface ResetRemapOptions {
   readonly verify?: boolean;
 }
 
-/**
- * A plain, JSON-serialisable copy of the remap table.
- *
- * Capture one before editing and hand it back to
- * {@link ZetsuKeyboard.restoreRemapSnapshot} to undo the change ("restore the
- * mapping as it was before this edit"), or persist it to offer a later rollback.
- */
+/** JSON-serialisable remap table copy, restorable via {@link ZetsuKeyboard.restoreRemapSnapshot}. */
 export interface RemapSnapshot {
   /** `Date.now()` when the snapshot was taken. */
   readonly takenAt: number;
@@ -220,35 +190,19 @@ export interface RemapSnapshotOptions {
 }
 
 export interface RestoreRemapOptions {
-  /**
-   * Layers to restore; defaults to every layer present in the snapshot.
-   * A layer missing from the snapshot is skipped.
-   */
+  /** Layers to restore; defaults to every layer in the snapshot (missing layers are skipped). */
   readonly layers?: readonly (0 | 1 | 2)[];
   /** Restrict the restore to these keys; defaults to every key in the snapshot. */
   readonly keys?: KeyRef | readonly KeyRef[];
-  /**
-   * Read the device and report what would change without writing anything.
-   * Useful for a "N keys will be restored" confirmation.
-   */
+  /** Report the diff without writing anything. */
   readonly dryRun?: boolean;
   /** Milliseconds to wait before the caller re-reads the map. Default 0. */
   readonly settleMs?: number;
   /** Read back and rewrite keys whose write did not stick (see `SetRemapOptions`). */
   readonly verify?: boolean;
-  /**
-   * Gap between two `cmd 35` writes of a batch. The official driver sleeps
-   * 300 ms after every remap write; firing them back-to-back makes the
-   * firmware drop some (see docs/PROTOCOL.md 9.9). Default 0 — bulk flows
-   * (config restore) opt in.
-   */
+  /** Gap between batch `cmd 35` writes; back-to-back writes get dropped (docs/PROTOCOL.md 9.9). */
   readonly writeGapMs?: number;
-  /**
-   * What to do when a written key still does not read back after the single
-   * rewrite: `'throw'` (default) rejects with `TransportError`, `'report'`
-   * completes the call and fills {@link RemapRestoreResult.failed} so callers
-   * can tell the user which keys the device did not adopt.
-   */
+  /** `'throw'` (default) rejects on a key that still does not stick; `'report'` fills `failed`. */
   readonly verifyFailure?: 'throw' | 'report';
 }
 
@@ -273,11 +227,7 @@ export interface RemapRestoreResult {
   readonly unchanged: number;
   /** Keys in the snapshot that the active layout does not know about. */
   readonly skipped: number;
-  /**
-   * Written keys the device still reports with their old usage after the
-   * single rewrite. Always empty unless the caller passed
-   * `verifyFailure: 'report'`; `'throw'` (the default) rejects instead.
-   */
+  /** Written keys still at the old usage; non-empty only with `verifyFailure: 'report'`. */
   readonly failed: readonly RemapRestoreEntry[];
 }
 
@@ -322,10 +272,7 @@ export interface MptKeyOptions {
 export interface EndKeyOptions {
   readonly key: KeyRef;
   readonly target: KeyRef;
-  /**
-   * Pause in milliseconds; the firmware stores `round(ms/10)`.
-   * The web driver hardcodes 10ms here, so 10 is the default.
-   */
+  /** Pause in ms (`round(ms/10)` on the wire); the web driver hardcodes 10, so 10 is the default. */
   readonly ms?: number;
 }
 
@@ -423,12 +370,7 @@ export interface RemapEntryLabel {
   readonly title: string;
 }
 
-/**
- * `F11 (0x0B), J (0x30), …` for a remap failure message or warning.
- *
- * Truncated so a layer that rejects every key cannot flood the log; the caller
- * still receives the complete list through {@link RemapRestoreResult.failed}.
- */
+/** `F11 (0x0B), J (0x30), …` for failure messages; truncated so a bad layer cannot flood the log. */
 export function describeRemapEntries(
   entries: readonly RemapEntryLabel[],
   limit = 6,
@@ -516,13 +458,7 @@ export class ZetsuKeyboard {
   private keyColorState = new Map<number, KeyColor>();
   private featureState = new Map<number, FeatureKind>();
   private travelState = new Map<number, TravelEntry>();
-  /**
-   * Which key-test stream the firmware is currently in (`cmd 2/2` or `cmd 2/3`).
-   *
-   * The device keeps streaming `cmd 48` travel reports until it receives the end
-   * command (`cmd 2/4` + `0xFF`) and normal typing is unavailable meanwhile, so
-   * the SDK remembers the state and ends the test before closing the link.
-   */
+  /** Running key-test stream; the firmware streams `cmd 48` until `cmd 2/4` + `0xFF`. */
   private keyTestMode: KeyTestMode | null = null;
   private screenHandle: ZetsuScreen | null = null;
   private readonly infoState: MutableDeviceInfo = {
@@ -613,12 +549,7 @@ export class ZetsuKeyboard {
     });
   }
 
-  /**
-   * Diagnostics: describe every HID interface the user already granted.
-   *
-   * The SDK does not call `forget()` (the web driver does, which loses the
-   * grant); call {@link requestDevice} again to grant additional interfaces.
-   */
+  /** Describe every granted HID interface; the SDK never calls `forget()` (it drops the grant). */
   static async listGrantedInterfaces(): Promise<
     {
       readonly product: ProductInfo | null;
@@ -743,8 +674,7 @@ export class ZetsuKeyboard {
         return this;
       } catch (error) {
         lastError = error;
-        // A composite device exposes several interfaces; the wrong one rejects
-        // output reports. Try the next candidate before giving up.
+        // A composite device rejects reports on the wrong interface; try the next candidate.
         if (!isLinkFailure(error)) throw error;
         this.events.emit('error', toError(error));
       }
@@ -836,8 +766,7 @@ export class ZetsuKeyboard {
       }
     }
     if (this.keyTestMode && this.connected) {
-      // Leaving the device in its test stream keeps the firmware reporting
-      // travel instead of typing, so close it out before the link goes away.
+      // The firmware keeps reporting travel until the test ends; close it before the link goes away.
       try {
         await this.send(HidCommand.Misc, miscPayload(MiscSubCommand.TestEnd, 0xff));
       } catch {
@@ -885,13 +814,7 @@ export class ZetsuKeyboard {
 
   // ------------------------------------------------------------------ reads
 
-  /**
-   * Read one layer's key map.
-   *
-   * A `cmd 35` read can time out once and succeed on the next attempt — right
-   * after the device leaves its key-test stream, or while a driver page keeps
-   * a shared handle busy — so a timed-out read is retried a single time.
-   */
+  /** Read one layer's key map; a timed-out `cmd 35` read is retried once. */
   async getKeyMap(layer: 0 | 1 | 2 = 0): Promise<Map<number, KeyMapEntry>> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -935,11 +858,7 @@ export class ZetsuKeyboard {
     return decoded;
   }
 
-  /**
-   * Read every key colour. Multi-frame reads can lose their first frame to a
-   * busy shared handle (docs/PROTOCOL.md 9.9), so a timed-out read is retried
-   * a single time, like {@link getKeyMap}.
-   */
+  /** Read every key colour; a timed-out multi-frame read is retried once (docs/PROTOCOL.md 9.9). */
   async getKeyColors(): Promise<Map<number, KeyColor>> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -959,9 +878,7 @@ export class ZetsuKeyboard {
       const decoded = decodeKeyColors(frame);
       if (!decoded) continue;
       for (const [hardCode, color] of decoded) {
-        // The firmware can report above the UI maximum (a Dimension Pro returns
-        // 17 while the driver's slider tops out at 10); the driver clamps this
-        // value before showing it, so the SDK exposes the same clamped range.
+        // The firmware can report above the UI max (Dimension Pro: 17 vs 10); clamp like the driver.
         merged.set(hardCode, {
           ...color,
           brightness: Math.min(color.brightness, LIGHT_BRIGHTNESS_MAX),
@@ -975,14 +892,7 @@ export class ZetsuKeyboard {
     return merged;
   }
 
-  /**
-   * Read the advanced-key feature list.
-   *
-   * A `cmd 47` read can time out once and succeed on the next attempt while a
-   * driver page keeps a shared handle busy (same failure mode as the `cmd 35`
-   * reads — docs/PROTOCOL.md 9.9), so a timed-out read is retried a single
-   * time, like {@link getKeyMap}.
-   */
+  /** Read the feature list; a timed-out `cmd 47` read is retried once (docs/PROTOCOL.md 9.9). */
   async getFeatures(): Promise<Map<number, FeatureKind>> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -1062,12 +972,7 @@ export class ZetsuKeyboard {
     return config.get(keyDef.hardCode) ?? null;
   }
 
-  /**
-   * Write one key's travel configuration without touching any other key.
-   *
-   * Verified on hardware: writing one key leaves every other key's
-   * configuration untouched.
-   */
+  /** Write one key's travel config; verified on hardware to leave every other key untouched. */
   async setKeyTravel(key: KeyRef, patch: KeyTravelPatch): Promise<void> {
     await this.setTravelConfig([{ key, ...patch }]);
   }
@@ -1155,9 +1060,7 @@ export class ZetsuKeyboard {
       remapSetPayload(layer, key.hardCode, hidCode),
     );
     if (options.verify) {
-      // The firmware normalizes identity remaps away: writing a key's default
-      // usage leaves no entry behind, so an absent read-back is success for
-      // default-target writes (verified on hardware, firmware 1.1.1).
+      // Identity remaps are normalized away, so an absent read-back is success (firmware 1.1.1).
       const absentOk = hidCode === key.hidCode ? new Set([key.hardCode]) : undefined;
       const result = await this.verifyRemapWrites(
         layer,
@@ -1174,16 +1077,7 @@ export class ZetsuKeyboard {
     }
   }
 
-  /**
-   * Restore one or more keys' remapping.
-   *
-   * `mode: 'default'` (default) writes the key's own layout HID usage, i.e. the
-   * key behaves like itself again. `mode: 'none'` writes usage 0, clearing the
-   * override on that layer — this matches how the firmware reports most keys on
-   * the Fn layers out of the box.
-   *
-   * Returns the hard codes that were written.
-   */
+  /** Restore keys' remapping (`default` = own usage, `none` = clear); returns the written hard codes. */
   async resetKeyRemap(
     keys: KeyRef | readonly KeyRef[],
     options: ResetRemapOptions = {},
@@ -1207,8 +1101,7 @@ export class ZetsuKeyboard {
     }
     const settleMs = options.settleMs ?? 0;
     if (options.verify) {
-      // In `default` mode every target equals the key's own usage, which the
-      // firmware normalizes to "no entry" — an absent read-back is success.
+      // Default targets equal the key's own usage and are normalized to "no entry"; absent means success.
       const absentOk = mode === 'default' ? new Set(written) : undefined;
       const result = await this.verifyRemapWrites(layer, expected, settleMs, 0, absentOk);
       if (result.failed.length > 0) {
@@ -1226,14 +1119,7 @@ export class ZetsuKeyboard {
     return written;
   }
 
-  /**
-   * Read the remap table into a plain snapshot so it can be restored later.
-   *
-   * This is the "restore what it was before this edit" primitive: capture a
-   * snapshot before writing, keep it in memory (or `localStorage`), then pass it
-   * back to {@link restoreRemapSnapshot}. Only the given layers are read, so the
-   * default `[0, 1]` costs two `cmd 35` series (≈100 ms each on hardware).
-   */
+  /** Capture a restorable remap snapshot; the default layers [0, 1] cost two `cmd 35` series. */
   async captureRemapSnapshot(options: RemapSnapshotOptions = {}): Promise<RemapSnapshot> {
     const layout = this.requireLayout();
     const layers = normalizeRemapLayers(options.layers, [0, 1]);
@@ -1247,15 +1133,7 @@ export class ZetsuKeyboard {
     return { takenAt: Date.now(), layout: layout.mode, layers: captured };
   }
 
-  /**
-   * Write a snapshot back, restoring the mapping to the state it was captured in.
-   *
-   * Only keys whose current usage differs from the snapshot are written, so an
-   * untouched table costs no reports. Pass `dryRun: true` to preview the diff
-   * without touching the device, and `keys` to undo a single key's edit. Keys the
-   * snapshot does not contain are left alone (they are reported as `skipped`
-   * when the active layout does not know them).
-   */
+  /** Restore a snapshot, writing only changed keys; `dryRun` previews and `keys` narrows. */
   async restoreRemapSnapshot(
     snapshot: RemapSnapshot,
     options: RestoreRemapOptions = {},
@@ -1308,8 +1186,7 @@ export class ZetsuKeyboard {
           continue;
         }
         if (!options.dryRun) {
-          // Pace batch writes like the official driver: a `cmd 35` write that
-          // lands right after the previous one can be silently dropped.
+          // Pace batch writes; a `cmd 35` right after the previous one can be silently dropped.
           if (wroteAny) await gap();
           await this.send(HidCommand.Remap, remapSetPayload(layer, hardCode, to));
           expected.set(hardCode, to);
@@ -1359,10 +1236,7 @@ export class ZetsuKeyboard {
     const brightness = patch.brightness ?? this.lightState.brightness;
     const colorful = patch.colorful ?? this.lightState.colorful;
     const rgb = patch.rgb ?? this.lightState.rgb;
-    // 255 is the per-key custom mode (单键自定义): the driver writes it
-    // straight into the cmd 19 mode byte, and per-key colours then come from
-    // `cmd 20`. Backup files captured in that mode must restore instead of
-    // being rejected here.
+    // 255 = per-key custom mode (单键自定义): written into the cmd 19 mode byte, colours via cmd 20.
     if (!Number.isInteger(mode) || mode < 0 || (mode > 9 && mode !== 255)) {
       throw new ValidationError(
         `Light mode must be an integer 0..9 or 255 (per-key custom), received ${mode}`,
@@ -1423,12 +1297,7 @@ export class ZetsuKeyboard {
     }
   }
 
-  /**
-   * Write different colours for many keys in one call.
-   *
-   * Entries are packed into `cmd 20` reports of up to 11 keys, so restoring a
-   * per-key RGB layout costs a handful of reports instead of one per key.
-   */
+  /** Write many key colours; packed into `cmd 20` reports of up to 11 keys. */
   async setKeyColors(entries: readonly KeyColorInput[]): Promise<void> {
     if (entries.length === 0) return;
     const defaultBrightness = this.lightState.brightness;
@@ -1559,10 +1428,7 @@ export class ZetsuKeyboard {
     const deadMax = range.deadMax ?? 1;
     const payloadEntries = entries.map((entry) => {
       const key = this.resolveSourceKey(entry.key);
-      // Hardware limits are the per-key layout values (minTravel/maxTravel =
-      // 0.01..4.0 mm for the stock Gateron magnetic switches, 0.01 mm grid).
-      // The product `keyRange` (0.1..3.1 mm) is only the official UI slider
-      // preset; the firmware stores the full switch range.
+      // Use per-key layout limits (0.01..4.0 mm, 0.01 mm grid), not the product UI slider preset.
       const check = (label: string, value: number, min: number, max: number) => {
         if (!Number.isFinite(value) || value < min || value > max) {
           throw new ValidationError(
@@ -1595,11 +1461,7 @@ export class ZetsuKeyboard {
       };
     });
     const payloads = travelSetPayloads(payloadEntries, entries.length);
-    // Mirrors the official pacing exactly: 10 ms before the
-    // first chunk, 5 ms before *every* chunk (including the first), then the
-    // tail settle the official driver uses before it shows success. Without
-    // the settle the following verify read / `cmd 47` read can queue behind
-    // the firmware's travel work and time out (docs/PROTOCOL.md 9.10).
+    // Official pacing: 10 ms lead, 5 ms before every chunk, then the settle that prevents later timeouts (9.10).
     await sleep(TRAVEL_WRITE_LEAD_MS);
     for (const payload of payloads) {
       await sleep(TRAVEL_WRITE_CHUNK_GAP_MS);
@@ -1611,15 +1473,8 @@ export class ZetsuKeyboard {
   }
 
   /**
-   * Write the Win-key lock.
-   *
-   * The official driver only ever puts `cmd 2/7` on the wire with the second
-   * byte 0 — regardless of the target state — and guards the write with a
-   * state comparison, so `[7, 0]` behaves as a **toggle**, not an absolute
-   * set. It never sends `[7, 1]`, so that frame's semantics are unverified;
-   * an explicit {@link setWinLock} value is therefore implemented as
-   * read + conditional toggle, which is idempotent and matches the driver's
-   * own behaviour. Omitting the value reproduces the driver's raw toggle.
+   * The driver only ever sends `cmd 2/7` with byte 0, which the firmware treats as a toggle;
+   * `[7, 1]` is unverified, so an explicit value is read + conditional toggle.
    */
   async setWinLock(value?: boolean): Promise<void> {
     if (value === undefined) {
@@ -1663,13 +1518,7 @@ export class ZetsuKeyboard {
     this.keyTestMode = null;
   }
 
-  /**
-   * Stop a running key test, if any, so the firmware returns to normal typing.
-   *
-   * Returns `true` when a test was actually stopped. Writes never need this on
-   * hardware, but a device left in the `cmd 48` stream stops typing until it
-   * receives the end command, so callers can be defensive before a write.
-   */
+  /** End a running key test so the firmware types again; `true` when one was stopped. */
   async ensureKeyTestStopped(): Promise<boolean> {
     if (!this.keyTestMode) return false;
     await this.stopKeyTest();
@@ -1683,10 +1532,7 @@ export class ZetsuKeyboard {
 
   // ----------------------------------------------------------------- screen
 
-  /**
-   * Open the screen (serial) link. Must be called from a user gesture the first
-   * time, because Web Serial prompts for permission.
-   */
+  /** Open the screen serial link; the first call must run inside a user gesture (Web Serial prompt). */
   async openScreen(options: OpenScreenOptions = {}): Promise<void> {
     this.requireConnected();
     if (!this.productInfo.isScreen) {
@@ -1734,12 +1580,7 @@ export class ZetsuKeyboard {
     return layout;
   }
 
-  /**
-   * Read one layer as `hardCode -> HID usage`.
-   *
-   * Timeout resilience lives in {@link getKeyMap}, which retries a timed-out
-   * `cmd 35` read once.
-   */
+  /** Read one layer as `hardCode -> HID usage`; timeout retries live in {@link getKeyMap}. */
   private async readLayerRemap(layer: 0 | 1 | 2): Promise<Map<number, number>> {
     const map = await this.getKeyMap(layer);
     const usages = new Map<number, number>();
@@ -1747,11 +1588,7 @@ export class ZetsuKeyboard {
     return usages;
   }
 
-  /**
-   * Wait for a remap write to commit, read the layer back, and rewrite the keys
-   * that did not stick (the firmware sometimes accepts `cmd 35` without applying
-   * it while it is busy streaming reports).
-   */
+  /** Read back and rewrite keys that did not stick (the firmware may drop `cmd 35` while streaming). */
   private async verifyRemapWrites(
     layer: 0 | 1 | 2,
     expected: ReadonlyMap<number, number>,
@@ -2066,18 +1903,9 @@ export class ZetsuKeyboard {
   }
 
   /**
-   * Send one request and collect every response for `command` until the device
-   * goes quiet.
-   *
-   * Several reads are streamed in chunks (key map: 4 reports, feature list: 3,
-   * per-key colours and travel config likewise), so taking only the first
-   * report would silently return a partial configuration.
-   *
-   * `idleMs` measures silence *between* frames of a series; the wait for the
-   * first frame is bounded by `maxMs` alone. The device can stay busy well
-   * past `idleMs` before it answers (e.g. a driver page issuing its own
-   * exchanges on a shared handle), and cutting the first frame off at
-   * `idleMs` turned into spurious `cmd 35` read timeouts.
+   * Collect every response for `command` until the device goes quiet; chunked reads (4/3/6/12
+   * reports) would otherwise be truncated. `maxMs` alone bounds the first frame, `idleMs`
+   * only the gap between frames — cutting the first frame at `idleMs` caused spurious timeouts.
    */
   private async requestSeries(
     command: number,
@@ -2126,8 +1954,7 @@ export class ZetsuKeyboard {
         if (this.pending && this.pending.reject === reject) this.pending = null;
         reject(error);
       };
-      // Only armed once frames have arrived: it ends the series after a quiet
-      // gap, it is not the deadline for the first frame.
+      // Armed only once a frame arrives: it ends the series after a quiet gap, it is not a deadline.
       const armIdle = (): void => {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(finishOk, idleMs);

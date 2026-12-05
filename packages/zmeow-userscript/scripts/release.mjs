@@ -1,37 +1,12 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency release packager for the Better ZetsuMeow Driver userscript.
- *
- * Local mode validates the workspace, runs the repository checks, produces a
- * release-mode bundle in a clean staging directory, verifies the metadata and
- * mode-specific traces, and writes checksums plus release notes.
- *
- * With `--publish` it also:
- *   1. publishes the userscript package to the npm registry, and
- *   2. creates a GitHub Release and uploads the same assets.
- *
- * `npm publish` runs with the terminal attached (inherited stdio) so npm can
- * complete its two-factor authentication: it prints the web-auth URL, waits for
- * ENTER, opens the browser and polls until the account owner finishes. The
- * script waits for npm instead of capturing output, so a 2FA challenge is never
- * skipped or bypassed.
- *
- * Auto-update metadata points at the jsDelivr npm CDN by default, and can be
- * overridden with ZMEOW_UPDATE_BASE_URL or --update-base-url.
- *
- * Usage:
- *   node scripts/release.mjs
- *   node scripts/release.mjs --publish
- *   node scripts/release.mjs --publish --dry-run
- *   node scripts/release.mjs --skip-check --allow-dirty   # local verification only
- *
- * Defaults:
- *   outdir  dist/release
- *   update  https://cdn.jsdelivr.net/npm/@bookqaq/better-zmeow-driver
- *
- * The default run requires a clean git working tree and executes `pnpm check`
- * from the repository root. `--skip-check` and `--allow-dirty` exist for local
- * debugging; do not use them for a real release.
+ * Zero-dependency release packager. Local mode validates the workspace, runs
+ * `pnpm check`, builds a release bundle into a staging dir, checks metadata and
+ * mode traces, then writes checksums + notes. `--publish` also publishes npm
+ * and creates the GitHub Release. `npm publish` inherits the terminal (stdio)
+ * so npm's interactive 2FA web page / OTP prompt can complete — never captured.
+ * Defaults require a clean tree and `pnpm check`; `--skip-check` /
+ * `--allow-dirty` are local-debugging only.
  */
 
 import { createHash } from 'node:crypto';
@@ -77,9 +52,8 @@ const DEFAULT_GITHUB_UPLOAD_URL = 'https://uploads.github.com';
 const DEFAULT_GITHUB_OWNER = 'bookqaq';
 const DEFAULT_GITHUB_REPO = 'better-zetsumeow-driver';
 const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org/';
-// npm publish may stop for a browser-based 2FA challenge (or a classic OTP
-// prompt) and poll until the account owner finishes it. That is interactive by
-// design, so npm runs with inherited stdio and this script waits for it.
+// npm publish may stop for interactive 2FA (browser page or OTP) and poll until
+// the owner finishes; that is by design, so npm inherits stdio and this script waits.
 const DEFAULT_PUBLISH_TIMEOUT_MS = 30 * 60 * 1000;
 
 const DEBUG_TRACES = [
@@ -646,11 +620,9 @@ async function publishNpm({ plan, version, outdir }) {
     ];
     if (userconfig !== null) args.push('--userconfig', userconfig);
 
-    // npm's 2FA handling (web page or classic OTP prompt) is gated on
-    // process.stdin.isTTY && process.stdout.isTTY in npm's otplease(). Inherit
-    // both streams and stdin so npm can print the auth URL, wait for ENTER,
-    // open the browser and poll until the account owner completes the challenge.
-    // Never capture stdio here: that silently disables the interactive flow.
+    // npm's 2FA flow is gated on stdin/stdout being TTYs (npm's otplease()).
+    // Inherit stdio so npm can print the auth URL, wait for ENTER, open the
+    // browser and poll; capturing stdio would silently disable the flow.
     const timeout = publishTimeoutMs();
     if (process.stdin.isTTY && process.stdout.isTTY) {
       console.log(

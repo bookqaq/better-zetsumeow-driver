@@ -119,10 +119,7 @@ export class ScreenNotConnectedError extends ZmeowError {
   }
 }
 
-/**
- * Opening the screen link needs a user gesture (Web Serial `requestPort`).
- * Thrown by screen operations that were not preceded by an explicit open.
- */
+/** Opening the screen link needs a user gesture (Web Serial `requestPort`). */
 export class ScreenPermissionRequiredError extends ZmeowError {
   constructor(
     message = 'Web Serial requires a user gesture: call keyboard.openScreen() from a click handler, or construct the screen handle with { reuseGrantedPort: true }.',

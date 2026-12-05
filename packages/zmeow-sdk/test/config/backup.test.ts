@@ -234,8 +234,7 @@ class FakeKeyboard implements ConfigKeyboard {
       const key = Number(entry.key);
       if (this.dropTravelAlways.has(key)) continue;
       if (this.dropTravelOnce.delete(key)) continue;
-      // Store like the device reads back: for normal (type 1) keys the
-      // firmware does not keep the RT fields (releaseMm = pressMm, fastOut 0).
+      // Store like the device reads back: type-1 keys keep releaseMm = pressMm and fastOut 0.
       const fast = entry.fast === true;
       this.travel.set(key, {
         hardCode: key,
@@ -499,8 +498,7 @@ test('capture skips a layer that cannot be read and records a warning', async ()
   keyboard.failLayers.add(2);
   const config = await captureKeyboardConfig(keyboard);
 
-  // One dead layer must not kill the backup: the readable layers stay complete
-  // and restore leaves the missing layer untouched.
+  // One dead layer must not kill the backup: readable layers stay complete, restore skips it.
   assert.deepEqual(Object.keys(config.remap.layers).sort(), ['0', '1']);
   assert.equal(config.remap.layers[1]![42], 0);
   assert.ok((config.warnings ?? []).some((line) => line.includes('layer 2')));
@@ -511,9 +509,7 @@ test('capture tolerates a failed feature-list read and marks featuresRead false'
   keyboard.failFeatures = true;
   const config = await captureKeyboardConfig(keyboard);
 
-  // A timed-out cmd 47 read must not kill the backup: the warning is recorded
-  // and the document carries featuresRead: false so restore knows the list was
-  // never seen (restoring the empty list would clear the device features).
+  // A timed-out cmd 47 read warns and sets featuresRead: false, so the empty list clears nothing.
   assert.equal(config.featuresRead, false);
   assert.deepEqual(config.features, []);
   assert.ok(
@@ -549,8 +545,7 @@ test('restore degrades gracefully when the device feature list cannot be read', 
   keyboard.failFeatures = true; // cmd 47 times out on this device right now
   const result = await restoreKeyboardConfig(keyboard, config);
 
-  // The restore itself must not die on the cmd 47 read: everything else is
-  // restored, the feature step degrades with a warning and clears nothing.
+  // The restore must not die on the cmd 47 read: the feature step degrades, clearing nothing.
   assert.ok(
     result.warnings.some((line) => line.includes('left untouched')),
     'restore must record why the features were skipped',
@@ -568,8 +563,7 @@ test('restore rewrites travel entries the device dropped', async () => {
 
   const result = await restoreKeyboardConfig(keyboard, config);
 
-  // The verify pass catches the dropped cmd 41 chunk, rewrites it, and the
-  // second read-back matches — no persistent-mismatch warning.
+  // The verify pass catches the dropped cmd 41 chunk and the second read-back matches.
   assert.ok(result.warnings.some((line) => line.includes('Retrying travel')));
   assert.ok(!result.warnings.some((line) => line.includes('were not adopted')));
   assert.equal(keyboard.travel.get(42)?.pressMm, 0.8);
@@ -636,8 +630,7 @@ test('restore rewrites a feature the device did not adopt', async () => {
     socdWrites += 1;
     await baseSetSOCD(options);
     const hardCode = Number(options.key1);
-    // The FakeKeyboard base does not model SOCD registration; adopt it here,
-    // except for the first write which the firmware simulation drops entirely.
+    // The base fake does not model SOCD registration; adopt it here, minus the first dropped write.
     if (socdWrites > 1) {
       target.features.set(hardCode, {
         hardCode,
@@ -688,8 +681,7 @@ test('restore clears an existing feature even when the kind matches', async () =
     settleMs: 1,
   });
 
-  // The official driver always cancels the selected key's feature before set,
-  // even when the family is unchanged; overwriting in place was unreliable.
+  // The driver always clears the feature before set; overwriting in place was unreliable.
   assert.equal(result.features.cleared, 1);
   assert.equal(result.features.written, 1);
   const clearIndex = target.calls.indexOf('clearFeature');
@@ -717,8 +709,7 @@ test('restore skips an unsupported DKS feature without clearing the device copy'
     settleMs: 1,
   });
 
-  // Pre-validation must run before the cmd 47 clear: a DKS entry cannot be
-  // rewritten, so clearing it would destroy the device's working feature.
+  // Pre-validation runs before the cmd 47 clear: a DKS entry cannot be rewritten.
   assert.equal(result.features.skipped, 1);
   assert.ok(!target.calls.includes('clearFeature'), 'unsupported features must not be cleared');
   assert.ok(target.features.has(44), 'the device DKS feature must survive');
@@ -764,7 +755,6 @@ test('validation rejects malformed documents', () => {  const config = {
   assert.throws(() => parseKeyboardConfig('{'), (error: unknown) => error instanceof ValidationError);
 });
 
-// Keep the type import used so the test fails at compile time if the public
-// document shape drifts.
+// Keep the type import used so the test fails to compile if the document shape drifts.
 const _typecheck: KeyboardConfig | null = null;
 void _typecheck;

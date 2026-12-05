@@ -43,8 +43,7 @@ before(async () => {
 
   userScript = await readFile(path.join(outdir, USER_SCRIPT), 'utf8');
   metaScript = await readFile(path.join(outdir, META_SCRIPT), 'utf8');
-  // The default (mode-less) build emits both artifacts so the assertions below
-  // always run against fresh output of each mode.
+  // The default (mode-less) build emits both artifacts so these assertions see fresh output.
   releaseUserScript = await readFile(path.join(outdir, RELEASE_USER_SCRIPT), 'utf8');
   releaseMetaScript = await readFile(path.join(outdir, RELEASE_META_SCRIPT), 'utf8');
 });
@@ -235,9 +234,8 @@ test('wooting share fetch is built in (GM direct, no companion script)', () => {
     for (const marker of [
       'data-field="wooting-code"',
       'data-action="wooting"',
-      // The share fetch is merged into the tap: it dispatches GM_xmlhttpRequest
-      // directly with the pinned official origin, and falls back to plain
-      // fetch when no manager provides the GM bindings.
+      // The share fetch is merged into the tap: GM_xmlhttpRequest with the
+      // pinned official origin, falling back to plain fetch without GM bindings.
       'api.wooting.io/public/wootility/profiles',
       'origin: https://wootility.io',
       'unsafeWindow',

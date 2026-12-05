@@ -148,9 +148,7 @@ test('KEY_CATALOG exposes 186 keys across 6 categories', () => {
     KEY_CATALOG.length,
   );
 
-  // The source table contains exactly one placeholder row (id 208, cat 6) whose
-  // `hid_code_j` is "0x0000". It is kept in the catalog, so it is the single
-  // entry whose `usage` is legitimately 0; every other entry must be > 0.
+  // One placeholder row (id 208) has hid_code_j "0x0000": the only entry whose usage may be 0.
   const placeholder = KEY_CATALOG.filter((entry) => entry.usage === 0);
   assert.equal(placeholder.length, 1, 'expected exactly one zero-usage placeholder');
   assert.equal(placeholder[0]?.cateId, 6);

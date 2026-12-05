@@ -1,10 +1,5 @@
-/**
- * HID usage catalogue used by the playground target pickers.
- *
- * `textCode` is the KeyboardEvent.code style identifier the SDK accepts as a
- * key reference; `hidCode` is the HID usage id. The list is intentionally
- * static: the playground must not depend on a build step.
- */
+/** HID usage catalogue for the playground target pickers; `textCode` is the
+ * KeyboardEvent.code-style ref, `hidCode` the HID usage id. Static: no build step. */
 export const KEY_CATALOG = [
   { title: "A", textCode: "KeyA", hidCode: 4 },
   { title: "B", textCode: "KeyB", hidCode: 5 },

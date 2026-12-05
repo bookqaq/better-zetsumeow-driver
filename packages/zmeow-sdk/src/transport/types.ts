@@ -1,9 +1,6 @@
 /**
- * Structural interfaces for the browser APIs the SDK needs.
- *
- * WebHID and Web Serial are not part of TypeScript's `lib.dom.d.ts`, and the SDK
- * must also run (and be unit-tested) where those globals are absent. Declaring
- * the minimal shapes here keeps the transport layer testable with fakes.
+ * Structural WebHID/Web Serial interfaces: these APIs are not in `lib.dom`, and minimal shapes here
+ * keep the transport layer runnable and testable with fakes.
  */
 
 export interface HidReportInfo {

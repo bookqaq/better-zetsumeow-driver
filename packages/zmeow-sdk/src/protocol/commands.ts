@@ -1,10 +1,6 @@
 /**
- * Command ids and payload builders.
- *
- * Each builder returns the payload only; wrap it with {@link buildFrame} to get
- * a 64-byte report. Payload lengths are part of the contract — the frame's
- * length byte (`[1]`) is derived from them, and the firmware validates it.
- *
+ * Command ids and payload builders. Each builder returns the payload only (wrap with {@link buildFrame});
+ * the payload length is part of the contract because the frame's length byte derives from it.
  */
 import { ValidationError } from '../errors.ts';
 import { numToUint8 } from '../codec/bytes.ts';
@@ -104,10 +100,7 @@ export function deviceInfoPayload(): readonly number[] {
   return [0xff, 0xff];
 }
 
-/**
- * `cmd 2`: misc command. The command-family payload is always **2 bytes**
- * (the driver hard-codes `[1] = 2`); the second byte is the argument or 0.
- */
+/** `cmd 2`: family payload is always 2 bytes (`[1] = 2`); the second byte is the argument or 0. */
 export function miscPayload(sub: number, second = 0): readonly number[] {
   return [numToUint8(sub), numToUint8(second)];
 }
@@ -138,11 +131,8 @@ export function keyColorGetPayload(): readonly number[] {
 }
 
 /**
- * `cmd 20`: write key colours, split into reports of at most `perReport`
- * entries. Each payload is `[1, count, (hardCode, r, g, b, brightness) * n]`,
- * i.e. `5n + 2` bytes.
- *
- * Note: `count` is the total number of entries, not the number in one report.
+ * `cmd 20`: split key colours into reports of at most `perReport`; payload `[1, totalCount, entries*]`
+ * (`5n + 2` bytes). `count` is the TOTAL entry count, not the number in one report.
  */
 export function keyColorSetPayloads(
   entries: readonly KeyColorEntry[],
@@ -169,11 +159,7 @@ export function keyColorSetPayloads(
   return payloads;
 }
 
-/**
- * `cmd 35`: read the key map of one layer.
- *
- * `fnNum` is the (Fn) layer index; the read payload is `[0, fnNum, 0xFF]`.
- */
+/** `cmd 35`: read one layer's key map; `fnNum` is the layer, payload `[0, fnNum, 0xFF]`. */
 export function remapGetPayload(fnNum: number): readonly number[] {
   return [0, numToUint8(fnNum), 0xff];
 }
@@ -235,12 +221,8 @@ export function tglSetPayload(hardCode: number, hid: number, timeByte: number): 
 }
 
 /**
- * `cmd 39`: MPT (multi-press) configuration, 14 bytes.
- *
- * Layout per tap: `mm (2 bytes big-endian), HID usage (2 bytes)`, repeated three
- * times after `[1, hardCode]`.
- *
- * @throws ValidationError when a travel value exceeds 6.5535 mm.
+ * `cmd 39`: MPT (multi-press) configuration, 14 bytes: `[1, hardCode]` then `mm 2B big-endian,
+ * HID usage 2B` three times. Throws `ValidationError` above 6.5535 mm.
  */
 export function mptSetPayload(
   hardCode: number,
@@ -270,12 +252,8 @@ export function travelGetPayload(): readonly number[] {
 }
 
 /**
- * `cmd 41`: write travel configuration, split into reports of at most
- * `perReport` keys (4 by default — `14 * 4 + 2 = 58 <= 60`).
- *
- * Each payload is `[1, totalCount, (hardCode, type, 6 x mm 2B) * n]`.
- *
- * @throws ValidationError when a travel value exceeds 6.5535 mm.
+ * `cmd 41`: split travel writes into reports of at most `perReport` keys (4 by default,
+ * `14 * 4 + 2 <= 60`); payload `[1, totalCount, (hardCode, type, 6 x mm 2B) * n]`.
  */
 export function travelSetPayloads(
   entries: readonly TravelSetEntry[],
@@ -325,12 +303,7 @@ export function featureClearPayload(hardCode: number): readonly number[] {
   return [1, numToUint8(hardCode)];
 }
 
-/**
- * Read one key's advanced configuration for the family `featureCmd`
- * (36/37/38/39/40/43/45).
- *
- * 5 bytes for every family except SOCD, which uses 7.
- */
+/** Read one key's advanced config for `featureCmd` (36/37/38/39/40/43/45); 5 bytes, or 7 for SOCD. */
 export function featureGetOnePayload(featureCmd: number, hardCode: number): readonly number[] {
   const key = numToUint8(hardCode);
   if (featureCmd === HidCommand.Socd) return [0, key, 0, 0, 0, 0, 0];

@@ -64,14 +64,11 @@ test('fetched zekken profile converts onto compact65 and skips the (1,0) cell', 
     skippedCells: 5,
     unknownKeycodes: 0,
   });
-  // The (1,0) cell is Escape: compact65 has no Escape (and no hardCode 0 at
-  // all), so the cell is skipped and must not surface as a Backquote remap on
-  // hardCode 13.
+  // The (1,0) cell is Escape; compact65 has no Escape/hardCode 0, and it must not become Backquote 13.
   assert.equal(compact.remap[0]![0], undefined);
   assert.equal(compact.remap[0]![13], undefined);
 
-  // v12 share profiles encode analog values in millimetres and custom
-  // actuations in 0.1 mm steps.
+  // v12 share profiles use millimetres; custom actuations use 0.1 mm steps.
   assert.equal(compact.travel[14]!.pressMm, 0.1); // Digit1, customActuations value 1
   assert.equal(compact.travel[29]!.pressMm, 0.1); // W, global actPoint
   assert.equal(compact.travel[29]!.releaseMm, 0.15); // Wooting RT sensitivity
@@ -119,8 +116,7 @@ test('v15 profile imports SOCD and mod-tap advanced keys', () => {
   assert.equal(socd[0]!.bottom, false);
   assert.deepEqual(socd[1]!.targetHardCodes, [43]); // S
 
-  // Custom actuation 993/4096 = 0.24; RT primary (press) 7695/4096 = 1.88,
-  // secondary (release) 993/4096 = 0.24.
+  // actPoint 993/4096 = 0.24; RT primary 7695/4096 = 1.88, secondary 993/4096 = 0.24.
   assert.equal(plan.travel[29]!.pressMm, 0.24);
   assert.equal(plan.travel[29]!.releaseMm, 0.24);
   assert.equal(plan.travel[29]!.travelDownMm, 1.88);

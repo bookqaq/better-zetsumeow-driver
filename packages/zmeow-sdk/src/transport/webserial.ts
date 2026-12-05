@@ -1,17 +1,7 @@
 /**
- * Web Serial transport for the ZetsuMeow screen interface.
- *
- * The screen protocol is a tiny binary framing on a 115200 8N1 serial link:
- *
- *   [0]      0xAB
- *   [1..4]   payload length, uint32 big-endian
- *   [5]      command
- *   [6]      checksum = (payloadLength + command + lastPayloadByte) & 0xFF
- *   [7..]    payload (payloadLength bytes)
- *
- * A serial chunk may contain a partial frame, several frames or both, so the
- * read loop keeps a carry-over buffer and decodes as many complete frames as
- * possible after every chunk.
+ * Web Serial transport for the screen. Frame: `[0]=0xAB`, `[1..4]` payload length uint32 BE,
+ * `[5]` command, `[6]` checksum = (length + command + lastPayloadByte) & 0xFF, `[7..]` payload.
+ * Chunks may split or join frames, so a carry-over buffer decodes every complete frame.
  */
 
 import { DeviceOpenError, NotConnectedError, TransportError } from '../errors.ts';
@@ -33,25 +23,13 @@ export interface SerialFrame {
 
 export interface SerialTransportOptions {
   readonly baudRate?: number;
-  /**
-   * When `false`, the port is already open and owned by the caller (for
-   * example a page being tapped): `open()` and `close()` do not call
-   * `SerialPort.open()` / `SerialPort.close()`, they only manage the reader.
-   * Defaults to `true`.
-   */
+  /** `false` when the caller owns an already-open port: only the reader is managed. Default `true`. */
   readonly openPort?: boolean;
-  /**
-   * Called once when the link goes away unexpectedly (device unplugged, read
-   * loop failed). Never called for a `close()` initiated by the caller.
-   */
+  /** Called once when the link goes away unexpectedly; never for a caller-initiated `close()`. */
   readonly onDisconnect?: () => void;
 }
 
-/**
- * Minimal transport for the screen serial port. It deliberately does not know
- * anything about screen commands: it only opens the port, frames outgoing
- * payloads, decodes incoming frames and fans them out to subscribers.
- */
+/** Minimal screen serial transport: opens the port, frames outgoing payloads, fans out decoded frames. */
 export class SerialTransport {
   readonly kind: 'serial' = 'serial';
 
@@ -180,8 +158,7 @@ export class SerialTransport {
           }
         }
         if (!this.opened) break;
-        // The readable side ended while we still considered the link open:
-        // treat it as an unexpected disconnect.
+        // The readable side ended while we considered the link open: an unexpected disconnect.
         this.handleDisconnect();
       }
     } catch {
@@ -233,19 +210,12 @@ export function isWebSerialSupported(): boolean {
   return getSerialApi() !== null;
 }
 
-/**
- * Encodes one serial frame. The payload is copied as-is; an empty payload
- * contributes `0` to the checksum.
- */
+/** Encode one serial frame; an empty payload contributes 0 to the checksum. */
 export function encodeSerialFrame(command: number, payload: readonly number[]): Uint8Array {
   return encodeSerialFrameBytes(command, payload);
 }
 
-/**
- * Splits an arbitrary serial buffer into complete frames. Bytes belonging to an
- * incomplete frame are returned in `rest` and should be prepended to the next
- * chunk. Bytes before the first `0xAB` head are discarded.
- */
+/** Split a buffer into complete frames; incomplete bytes return in `rest`, pre-head bytes are discarded. */
 export function decodeSerialFrames(buffer: Uint8Array): { frames: SerialFrame[]; rest: Uint8Array } {
   const frames: SerialFrame[] = [];
   let offset = 0;

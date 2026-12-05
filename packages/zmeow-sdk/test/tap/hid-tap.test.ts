@@ -125,9 +125,7 @@ test('stopping a HID tap restores sendReport', async () => {
 });
 
 /**
- * In real Chromium, EventTarget owns add/removeEventListener, so
- * HIDDevice.prototype has no own descriptors for them. The tap still installs
- * and observes by patching the instance.
+ * Real Chromium keeps add/removeEventListener on EventTarget, so the tap patches the instance.
  */
 class EventTargetHidDevice extends EventTarget {
   readonly vendorId = ZETSU63_PRODUCT.vid;

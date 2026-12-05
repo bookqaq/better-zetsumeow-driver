@@ -1,11 +1,4 @@
-/**
- * Public types for the driver tap layer.
- *
- * The tap layer observes and optionally rewrites traffic that another page
- * (the official ZetsuMeow web driver) sends through WebHID / Web Serial. It is
- * deliberately separate from the active clients (`ZetsuKeyboard`,
- * `ZetsuScreen`): a tap never owns a handle and never opens or closes one.
- */
+/** Tap-layer types: observe/rewrite another page's WebHID/WebSerial traffic; a tap never owns a handle. */
 
 import type { ParsedFrame } from '../protocol/frame.ts';
 import type { SerialFrame } from '../transport/webserial.ts';
@@ -16,12 +9,8 @@ import type { ProductInfo } from '../types.ts';
 export type TapMode = 'tap' | 'active' | 'both';
 
 /**
- * Compatibility state of the attached page.
- *
- * - `idle`: taps are installed but no compatible device has been seen yet.
- * - `active`: known driver/protocol and writes are allowed.
- * - `readonly`: unknown driver build, but the wire protocol still parses.
- * - `disabled`: taps could not be installed or the protocol is not understood.
+ * Compatibility state: `idle` (no device seen yet), `active` (writes allowed), `readonly` (unknown
+ * driver build but the protocol still parses), `disabled` (taps not installable).
  */
 export type TapState = 'idle' | 'active' | 'readonly' | 'disabled';
 
@@ -49,13 +38,7 @@ export interface SerialTapFrame {
 
 export type TapFrame = HidTapFrame | SerialTapFrame;
 
-/**
- * Return value of a rewrite hook.
- *
- * - `undefined`: pass the original bytes through
- * - `null`: drop the frame
- * - `Uint8Array`: replace the frame bytes (must still be a valid frame)
- */
+/** Rewrite hook result: `undefined` passes through, `null` drops, `Uint8Array` replaces the bytes. */
 export type TapDecision = Uint8Array | null | undefined;
 
 /** Optional synchronous/asynchronous rewrites applied by a tap. */
@@ -81,11 +64,7 @@ export interface TapFingerprint {
   readonly firmwareVersion: string | null;
   /** True until a known frame fails to decode. */
   readonly protocolOk: boolean;
-  /**
-   * True when at least one protocol resource hash was compared and matched the
-   * known baseline. False with all-null hashes means "not checked", not
-   * "mismatch" — see {@link TapFingerprint.checked}.
-   */
+  /** True when at least one resource hash matched; all-null hashes mean "not checked", not "mismatch". */
   readonly hashKnown: boolean;
   /** True once an asset hash comparison actually ran. */
   readonly checked: boolean;
@@ -101,10 +80,7 @@ export interface TapAdapter {
   readonly screenHashes?: readonly string[];
   /** Firmware versions this adapter was validated against. */
   readonly firmwareVersions?: readonly string[];
-  /**
-   * When true, a hash mismatch does not disqualify the adapter. Use only after
-   * manually diffing the new driver; default false.
-   */
+  /** Allow a hash mismatch (only after manually diffing the driver); default false. */
   readonly allowUnknownHashes?: boolean;
   /** Rewrites applied before the user's hooks. */
   readonly hooks?: TapHooks;
@@ -164,10 +140,8 @@ export interface TapEnvironment {
   readonly hidDevice?: HidDeviceConstructorLike | null;
   readonly serialPort?: SerialPortConstructorLike | null;
   /**
-   * The HOST page's window (e.g. Tampermonkey's `unsafeWindow`), used to read
-   * page globals such as `window.data`. When the tap runs in an isolated
-   * userscript world, `globalThis.data` is the sandbox's own binding — only the
-   * injected page window sees the driver page's. Defaults to `globalThis`.
+   * The HOST page's window (`unsafeWindow`) for page globals; in an isolated userscript world
+   * `globalThis` only sees the sandbox. Defaults to `globalThis`.
    */
   readonly window?: unknown;
   readonly document?: Document | null;
@@ -182,11 +156,7 @@ export interface ZetsuTapOptions {
   readonly hooks?: TapHooks;
   /** Optional version-specific adapter; matching adapters enable writes. */
   readonly adapter?: TapAdapter;
-  /**
-   * Hash the driver's script assets at startup. This performs same-origin
-   * fetches; disable in tests or on pages where that is undesirable.
-   * Defaults to `true`.
-   */
+  /** Hash driver assets at startup via same-origin fetches; disable where undesirable. Default `true`. */
   readonly autoFingerprint?: boolean;
   /** Override globals (tests, non-window runtimes). */
   readonly environment?: TapEnvironment;

@@ -1,15 +1,6 @@
 /**
- * Thin adapter around `@bookqaq/zmeow-sdk`.
- *
- * This is the only file in the userscript that imports the SDK. The app shell
- * (`main.ts` / `ui.ts`) only talks to the small structural contracts below, so
- * the Lead can adjust a single file when the SDK API settles.
- *
- * Contract this adapter is written against (see packages/zmeow-sdk/src/tap):
- *   ZetsuTap.install({ product }) -> Promise<ZetsuTap>
- *   tap.status: TapStatus { state, fingerprint, hid, serial, frames, reasons }
- *   tap.on('status' | 'frame', listener)
- *   tap.connectKeyboard() / tap.connectScreen() / tap.disconnect() / tap.stop()
+ * Thin adapter around `@bookqaq/zmeow-sdk` — the only userscript file that
+ * imports the SDK; the app shell only sees the structural contracts below.
  */
 
 import {
@@ -53,11 +44,7 @@ export type { WootingProfile, WootingImportOptions } from './wooting/index.ts';
 
 export type TapState = 'idle' | 'active' | 'readonly' | 'disabled' | (string & {});
 
-/**
- * Loose view of `TapStatus`. The SDK's fingerprint is a structured
- * `TapFingerprint` object today; older/experimental shapes may return a string,
- * so both are accepted and normalised by {@link statusFingerprint}.
- */
+/** Loose view of the SDK's `TapStatus` — fingerprint may be a structured object or a legacy string. */
 export interface TapStatusView {
   state: TapState;
   fingerprint?: unknown;
@@ -74,10 +61,7 @@ export interface TapFrameView {
   [key: string]: unknown;
 }
 
-/**
- * Minimal view of the SDK's `TapHooks`. The userscript only ever installs the
- * input-muting hook; every other member is passed through untouched.
- */
+/** Minimal view of the SDK's `TapHooks` — only the input-muting hook is installed. */
 export interface TapHooksView {
   onHidIn?(frame: unknown, device: unknown): unknown;
   [key: string]: unknown;
@@ -91,17 +75,9 @@ export interface TapLike {
   connectScreen(): Promise<unknown>;
   disconnect(): Promise<void>;
   stop(): Promise<void> | void;
-  /**
-   * Optional actual-SDK extra (`ZetsuTap.setHooks`). Used to mute page-visible
-   * replies while a backup/restore transfer runs; remove this if the contract
-   * drops it.
-   */
+  /** Optional SDK extra: mute page-visible replies while a backup/restore transfer runs. */
   setHooks?(hooks: TapHooksView): void;
-  /**
-   * Optional actual-SDK extra (`ZetsuTap.refreshFingerprint`). Used after page
-   * load because the driver's asset links are not always parsed at
-   * `document-start`; remove this if the contract drops it.
-   */
+  /** Optional SDK extra: re-check the fingerprint after page load (assets may be unparsed at `document-start`). */
   refreshFingerprint?(): Promise<unknown>;
 }
 
@@ -138,18 +114,10 @@ export function inspectSdk(): SdkAvailability {
 }
 
 /**
- * Resolve the HOST page's realm for the tap.
- *
- * Under Tampermonkey's `@sandbox JavaScript` the bundle runs in the manager's
- * isolated world, whose own `HIDDevice` / `SerialPort` / `navigator` bindings
- * are NOT the ones the driver page uses — the page's globals are only reachable
- * through `unsafeWindow`, so the SDK's `environment` injection anchors every
- * tap patch to the page realm. Without a manager (tests, the simulator page, a
- * page-main-world injection) `globalThis` already is the page window and no
- * injection is needed.
- *
- * Every value is cast through `unknown`: the page realm's objects are
- * structurally identical, but they belong to another JS world.
+ * Anchor the tap to the page realm: under `@sandbox JavaScript` the sandbox's
+ * own `HIDDevice`/`SerialPort`/`navigator` are another world, so only
+ * `unsafeWindow` reaches the page's. Without a manager (tests, simulator,
+ * page-main-world injection) `globalThis` already is the page window.
  */
 function resolvePageEnvironment(): TapEnvironment | undefined {
   if (typeof unsafeWindow === 'undefined' || unsafeWindow === null) return undefined;
@@ -195,12 +163,7 @@ export async function installTap(): Promise<TapLike> {
   return tap as TapLike;
 }
 
-/**
- * Human-readable fingerprint row.
- *
- * Handles the current `TapFingerprint` object (firmware + short asset hashes),
- * a plain string fingerprint, and an absent/unchecked fingerprint.
- */
+/** Human-readable fingerprint row: structured object, plain string, or nothing. */
 export function statusFingerprint(status: TapStatusView | null | undefined): string {
   if (!status) return '—';
 
@@ -242,17 +205,9 @@ export function statusReasons(status: TapStatusView | null | undefined): string[
 }
 
 /**
- * Mute (or unmute) page-visible HID replies while a config transfer runs.
- *
- * The SDK tap feeds the active client's transport from the raw input report
- * *before* the `onHidIn` hook decides, so a hook returning `null` hides the
- * replies from the page's own `oninputreport` handler (and its global frame
- * dispatchers) without starving the backup/restore client sharing the handle.
- * Outgoing frames are untouched: muting `onHidOut` would also drop the active
- * client's own writes.
- *
- * Returns false when the tap does not expose `setHooks` (older SDK builds) or
- * the call throws — callers should log that the page will observe the transfer.
+ * Hide HID replies from the page's own `oninputreport` during a transfer: the
+ * tap feeds the active client before `onHidIn` decides, and muting `onHidOut`
+ * would also drop the active client's writes. Returns false on older SDKs.
  */
 export function setPageInputMuted(tap: TapLike, muted: boolean): boolean {
   const setHooks = tap.setHooks;
@@ -306,12 +261,7 @@ export async function captureBackup(tap: TapLike): Promise<BackupResult> {
   return { json: stringifyKeyboardConfig(config), config };
 }
 
-/**
- * Parse and validate a backup JSON document without touching a device.
- *
- * The "load file" half of the restore flow calls this so an invalid document is
- * rejected before the user can trigger a device write.
- */
+/** Parse/validate a backup document without touching a device (reject before any write). */
 export function parseBackupText(text: string): KeyboardConfig {
   return parseKeyboardConfig(text);
 }
@@ -320,25 +270,17 @@ export function parseBackupText(text: string): KeyboardConfig {
 export interface LayoutMismatchInfo {
   readonly backupLayout: 'compact65' | 'extended79';
   readonly deviceLayout: 'compact65' | 'extended79';
-  /** Keys present in both layouts — these are restored. */
   readonly sharedKeys: number;
-  /** Backup keys the active layout does not know — these are skipped. */
   readonly skippedKeys: number;
 }
 
 export interface RestoreBackupOptions {
   /**
-   * Called after connecting, when the backup's layout differs from the
-   * device's — before anything is written. Resolve `true` to restore the
-   * overlapping keys (`allowLayoutMismatch`), `false` to abort with
-   * `USER_CANCELLED`. When omitted, the SDK's documented `ValidationError`
-   * is thrown unchanged.
+   * Called before any write when the backup layout differs from the device's;
+   * `true` restores the overlapping keys, `false` aborts with USER_CANCELLED.
    */
   readonly onLayoutMismatch?: (info: LayoutMismatchInfo) => Promise<boolean> | boolean;
-  /**
-   * Extra options passed through to the SDK's `restoreKeyboardConfig` on both
-   * restore paths (e.g. `clearExtraFeatures: false` to keep the restore a patch).
-   */
+  /** Passed through to `restoreKeyboardConfig` (e.g. `clearExtraFeatures: false`). */
   readonly restoreOptions?: RestoreConfigOptions;
 }
 
@@ -367,8 +309,7 @@ export async function restoreBackup(
     if (!agreed) {
       throw new ZmeowError('USER_CANCELLED', 'Layout-mismatch restore cancelled by the user.');
     }
-    // The SDK filters every write against the active layout and records the
-    // skipped keys in `warnings`, so the overlapping keys restore cleanly.
+    // The SDK filters writes to the active layout and reports skipped keys in warnings.
     return restoreKeyboardConfig(keyboard, config, {
       allowLayoutMismatch: true,
       ...options.restoreOptions,
@@ -382,9 +323,7 @@ function layoutMismatchInfo(
   backupLayout: 'compact65' | 'extended79',
   deviceLayout: 'compact65' | 'extended79',
 ): LayoutMismatchInfo {
-  // Single source of truth for the overlap count is the SDK's neutral
-  // `layoutOverlapInfo` — the config restore and the Wooting import feed the
-  // same counts into the same consent dialog.
+  // The SDK's neutral `layoutOverlapInfo` is the single source of truth for these counts.
   const overlap = layoutOverlapInfo(backupLayout, deviceLayout);
   return {
     backupLayout: overlap.sourceLayout,
@@ -413,11 +352,7 @@ type GmRequest = (details: {
 
 const SHARE_REQUEST_TIMEOUT_MS = 15000;
 
-/**
- * Resolve the manager's request function. `GM_xmlhttpRequest` is the classic
- * global; `GM.xmlHttpRequest` is the Promise variant managers may expose
- * instead — wrapped back into the callback shape so callers see one API.
- */
+/** `GM_xmlhttpRequest` is the classic global; `GM.xmlHttpRequest` is the Promise variant — both wrapped into one callback API. */
 function resolveGmRequest(): GmRequest | null {
   if (typeof GM_xmlhttpRequest !== 'undefined' && typeof GM_xmlhttpRequest === 'function') {
     return GM_xmlhttpRequest;
@@ -445,13 +380,10 @@ function resolveGmRequest(): GmRequest | null {
 }
 
 /**
- * Adapt the GM request to a `fetch`-like function so all HTTP status mapping
- * and parse errors stay inside `fetchWootingShare`: a GM-level failure surfaces
- * as `TypeError` (mapped to TRANSPORT), any completed HTTP status keeps its
- * meaning. The request is dispatched from the manager's background context —
- * page CORS does not apply, and the pinned `origin: https://wootility.io`
- * header mirrors the official Wootility request (`api.wooting.io` only echoes
- * `access-control-allow-origin` for that origin).
+ * Adapt the GM request to a `fetch`-like function: GM failures become
+ * `TypeError` (TRANSPORT) while completed HTTP statuses keep their meaning.
+ * Runs in the manager's background context (no page CORS); the pinned
+ * `origin: https://wootility.io` mirrors the official request.
  */
 function gmRequestToFetch(gm: GmRequest, code: string): typeof fetch {
   return async () => {
@@ -488,15 +420,10 @@ function gmRequestToFetch(gm: GmRequest, code: string): typeof fetch {
 }
 
 /**
- * Fetch a Wootility share profile and summarize it — no device involved.
- *
- * Prefers `GM_xmlhttpRequest` (the script carries the grants itself, so no
- * companion script is needed); without a manager it falls back to plain
- * `fetch`, which still works from Node / same-origin hosts but is CORS-blocked
- * on the driver page. Summarizing here (instead of after the transfer starts)
- * means an unsupported model surfaces as `UnsupportedError` before the caller
- * enters a protected transfer, so the failure never flips the driver page into
- * its safe view.
+ * Fetch and summarize a Wootility share profile (no device). Prefers
+ * `GM_xmlhttpRequest` (grants live on the script); without a manager it falls
+ * back to plain `fetch`, which is CORS-blocked on the driver page.
+ * Summarizing first surfaces an unsupported model before a protected transfer.
  */
 export async function fetchWootingProfile(code: string): Promise<WootingFetchResult> {
   const gm = resolveGmRequest();
@@ -511,19 +438,13 @@ export async function fetchWootingProfile(code: string): Promise<WootingFetchRes
 export interface WootingBackupResult {
   readonly json: string;
   readonly config: KeyboardConfig;
-  /**
-   * Restore options matching what the profile actually carries: a profile
-   * without static per-key colours must not rewrite the device lighting, and
-   * a profile without advanced keys must not enter the feature phase.
-   */
+  /** Restore options matching the profile: no static colours → lighting untouched, no advanced keys → feature phase skipped. */
   readonly restoreOptions: RestoreConfigOptions;
 }
 
 /**
- * Convert a Wootility share profile into the SDK's backup format — no device
- * involved. The conversion always targets the profile's native layout; the
- * restore path handles a layout mismatch (with the consent dialog) and every
- * actual device write.
+ * Convert a Wootility profile into the SDK backup format (no device), always in
+ * the profile's native layout; restore handles any mismatch and all writes.
  */
 export function wootingToBackup(
   input: string | WootingProfile,
@@ -541,11 +462,8 @@ export function wootingToBackup(
 export type WootingImportErrorKind = 'network' | 'code' | 'model' | 'schema';
 
 /**
- * Classify an import-pipeline failure: `fetchWootingShare` maps network
- * failures / HTTP 5xx (and rate limits) to `TRANSPORT`, an empty code / HTTP 4xx
- * / an unparseable body to `VALIDATION`, the summarizer maps unknown devices to
- * `UNSUPPORTED`, and a newer profile schema to `schema`. Anything else (device
- * errors etc.) is not one of these.
+ * Classify an import failure: TRANSPORT → network, VALIDATION → code,
+ * UNSUPPORTED → model, newer schema → schema; anything else → null.
  */
 export function wootingImportErrorKind(error: unknown): WootingImportErrorKind | null {
   if (error instanceof WootingProfileVersionError) return 'schema';

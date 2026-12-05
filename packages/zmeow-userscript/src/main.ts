@@ -1,15 +1,7 @@
 /**
- * Better ZetsuMeow Driver userscript entry.
- *
- * Runs at `document-start` (see the generated metadata header), installs the tap
- * as early as possible so it can observe the driver's prototypes, then mounts a
- * small shadow-DOM panel once the body exists.
- *
- * All SDK access goes through `./sdk.ts`; this file only calls the structural
- * API and renders state. It must never patch WebHID/WebSerial itself.
- *
- * User-visible copy comes from `./i18n.ts`: internal state ids (e.g. `readonly`)
- * are mapped to localized labels — the raw id never reaches the panel.
+ * Userscript entry: runs at `document-start`, installs the tap early enough to
+ * observe the driver's prototypes, then mounts the shadow-DOM panel. All SDK
+ * access goes through `./sdk.ts`; this file must never patch WebHID/WebSerial.
  */
 
 import {
@@ -46,11 +38,7 @@ const VERSION = '0.2.0';
 const GUARD_KEY = '__ZMEOW_TAP__';
 const FRAME_LOG_EVERY = 100;
 const FRAME_RENDER_MS = 250;
-/**
- * Zetsu has a single Fn layer: Wooting imports bring the base layer plus the
- * first Fn layer (0/1). Layer 2 (Fn2) and any extra Wooting layers are
- * ignored (there is no UI option for this any more).
- */
+/** Zetsu has one Fn layer: Wooting imports keep base + Fn1; Fn2 and extra layers are dropped. */
 const WOOTING_IMPORT_LAYERS = [0, 1] as const;
 
 interface TapGuard {
@@ -78,7 +66,6 @@ if (page[GUARD_KEY] !== undefined) {
 }
 
 async function boot(guard: TapGuard): Promise<void> {
-  // Resolve (and on first run persist) the locale before anything renders.
   resolveInitialLocale();
   const availability = inspectSdk();
   const counts: FrameCounts = { hid: 0, serial: 0, total: 0 };
@@ -96,8 +83,6 @@ async function boot(guard: TapGuard): Promise<void> {
   let framesSinceLog = 0;
   let lastLoggedState: string | null = null;
   const pendingLogs: string[] = [];
-  // Captured backup / loaded restore documents for the two-step flows:
-  // Backup → Download, Load restore file → Restore.
   let backupJson: string | null = null;
   let restoreJson: string | null = null;
 
@@ -133,9 +118,7 @@ async function boot(guard: TapGuard): Promise<void> {
   const onStatus = (status: TapStatusView): void => {
     state.state = tapState(status);
     state.fingerprint = statusFingerprint(status);
-    // The bridge re-publishes status after every frame; only log actual state
-    // changes so a busy config transfer does not flood the panel log with
-    // repeated "status: active" lines.
+    // Status is re-published after every frame; log only actual state changes.
     if (state.state !== lastLoggedState) {
       lastLoggedState = state.state;
       log(t('logStatus', { state: stateLabel(state.state) }));
@@ -158,19 +141,14 @@ async function boot(guard: TapGuard): Promise<void> {
       );
     }
 
-    // The UI is throttled, the console only sees summaries: never log every frame.
     scheduleFrameRender();
   };
 
   /**
-   * Run a panel action with the shared busy/log scaffolding.
-   *
-   * `protectedTransfer` marks config transfers (backup / restore / Wooting
-   * import): the driver page is moved to its safe view and its input replies
-   * are muted for the duration, because the page's own global reply dispatchers
-   * rewrite `data.my_keyboard.product.keys` etc. from ANY incoming frame and
-   * even reload themselves (window.app_reload) on stray travel frames. See
-   * `afterProtectedSuccess` for the post-op page recovery.
+   * Run a panel action with the shared busy/log scaffolding. `protectedTransfer`
+   * wraps backup/restore/import in the page's safe view and mutes its input
+   * replies, because the page rewrites its cached config from any stray frame
+   * and may reload itself.
    */
   const runAction = (
     label: string,
@@ -194,8 +172,7 @@ async function boot(guard: TapGuard): Promise<void> {
     }
     log(t('logRequesting', { action: label }));
 
-    // Kept outside the async body so the catch below can return the page from
-    // the safe view when the user cancels the action mid-transfer.
+    // Outside the async body so the catch can return the page on cancel.
     let lease: SafeViewLease | null = null;
     let muted = false;
 
@@ -214,7 +191,6 @@ async function boot(guard: TapGuard): Promise<void> {
         return await action(tap);
       } finally {
         if (muted) {
-          // Always unmute, even when the transfer failed.
           setPageInputMuted(tap, false);
           log(t('logPageUnmuted'));
         }
@@ -230,9 +206,8 @@ async function boot(guard: TapGuard): Promise<void> {
       })
       .catch((error: unknown) => {
         if (isUserCancelled(error)) {
-          // Declined inside the action (e.g. the layout-mismatch consent
-          // dialog): nothing was written, so the page's cached data is still
-          // valid — return it to where it was instead of showing an error.
+          // Declined inside the action (e.g. the layout-mismatch dialog): nothing
+          // was written, so return the page instead of showing an error.
           log(t('logCancelled', { action: label }));
           if (lease !== null) afterProtectedSuccess(lease, false);
           return;
@@ -240,8 +215,7 @@ async function boot(guard: TapGuard): Promise<void> {
         state.error = describeError(error);
         log(t('logFailed', { action: label, error: state.error }));
         console.error(`[zmeow] ${label} failed`, error);
-        // On failure the page stays on the safe view so the user can retry or
-        // navigate away with the page's own menu; muting is already cleared.
+        // On failure the page stays on the safe view so the user can retry.
       })
       .finally(() => {
         busy = null;
@@ -256,16 +230,10 @@ async function boot(guard: TapGuard): Promise<void> {
   };
 
   /**
-   * Post-op page recovery for protected transfers.
-   *
-   * Backup only reads the device, so the page data stays valid — navigate back.
-   * Restore/Wooting mutate the device, so the page's cached config is stale
-   * afterwards; the page cannot re-read it in code (its read chain is
-   * module-internal, views only render the cached `window.data` state), and
-   * the page's own recovery for unexpected frames is `window.app_reload` =
-   * `location.reload()`. So: ask before reloading, gated on the official app
-   * actually being present (the simulator has no router). Closing the dialog
-   * in any way cancels the reload — the page is left as-is.
+   * Post-op page recovery: backup only reads, so navigate back; restore/import
+   * invalidate the page's cached config (it cannot re-read in code, and its own
+   * recovery for unexpected frames is `location.reload()`), so ask first — only
+   * on the official app. Closing the dialog cancels the reload.
    */
   const afterProtectedSuccess = (lease: SafeViewLease, reloadAfter: boolean): void => {
     if (reloadAfter) {
@@ -274,8 +242,7 @@ async function boot(guard: TapGuard): Promise<void> {
         return;
       }
       log(t('logReloadAsk'));
-      // Defer a tick so runAction's `finally` has cleared the busy state and
-      // the transfer overlay before the modal dialog opens.
+      // Defer a tick so runAction's finally cleared the busy state and overlay.
       window.setTimeout(() => {
         if (panel === null) return;
         void panel.confirmReload().then((confirmed) => {
@@ -310,11 +277,7 @@ async function boot(guard: TapGuard): Promise<void> {
     }
   };
 
-  /**
-   * Log the remap keys the device did not adopt. The generic warning line only
-   * shows the first three warnings, so this gets its own line: the user needs
-   * the exact keys (name + hex hardCode) to know what stayed on the old layer.
-   */
+  /** Log remap keys the device did not adopt: the generic warning only shows the first three. */
   const logRemapFailures = (remap: RestoreConfigResult['remap']): void => {
     const failed = remap?.failed ?? [];
     if (failed.length === 0) return;
@@ -322,18 +285,12 @@ async function boot(guard: TapGuard): Promise<void> {
   };
 
   /**
-   * Shared Wooting write segment for the share-code and file import paths.
-   *
-   * The import is a two-step pipeline: the extension first converts the
-   * profile into a plain `KeyboardConfig` backup document (pure, no device),
-   * then this restores it through the SDK's standard backup path — one write
-   * pipeline with verify, pacing and layout filtering for both real backups
-   * and Wooting imports. The layout-mismatch consent dialog reuses the shared
-   * restore dialog with Wooting wording. The converted document's
-   * `restoreOptions` keep the import a patch: no static colours means the
-   * device lighting is left untouched, no advanced keys means the feature
-   * phase is skipped, and `clearExtraFeatures: false` protects unrelated
-   * device features.
+   * Wooting write segment: the extension converts the profile into a plain
+   * backup document (pure, no device), then the SDK's standard restore path
+   * applies it — same verify, pacing and layout filtering as a real backup.
+   * `restoreOptions` keep it a patch: no static colours leaves lighting
+   * untouched, no advanced keys skips the feature phase, and
+   * `clearExtraFeatures: false` protects unrelated features.
    */
   const restoreWootingBackupWithConsent = async (
     tap: TapLike,
@@ -388,8 +345,7 @@ async function boot(guard: TapGuard): Promise<void> {
         const result = await captureBackup(tap);
         backupJson = result.json;
         if (__ZMEOW_RELEASE__) {
-          // One-step backup: the download starts as soon as the capture is in
-          // memory (no separate Download step in the release UI).
+          // One-step backup: download starts as soon as the capture is in memory.
           downloadJson(backupJson, `zmeow-config-${fileStamp()}.json`);
           log(
             t('logBackupDownloaded', {
@@ -413,8 +369,7 @@ async function boot(guard: TapGuard): Promise<void> {
       log(t('logDownloaded'));
     },
     loadRestore: (file) => {
-      // Pure front-end step: read + validate, no device access, so an invalid
-      // document is rejected before any write can be triggered.
+      // Pure front-end: read + validate before any write can be triggered.
       void file
         .text()
         .then((text) => {
@@ -472,10 +427,9 @@ async function boot(guard: TapGuard): Promise<void> {
         log(t('logWootingCodeEmpty'));
         return;
       }
-      // The fetch runs outside runAction (loadRestore's shape): no device is
-      // involved, so a failed fetch must not flip the driver page into its
-      // safe view. The protected transfer only starts once the profile is in
-      // memory and its model is known to be supported.
+      // Fetch outside runAction: no device is involved, so a failed fetch must
+      // not flip the page into its safe view; the protected transfer starts
+      // only once the profile is in memory and its model is supported.
       panel?.setTransferHint(t('busyFetchingWooting'));
       void fetchWootingProfile(trimmed)
         .then(({ profile, summary }) => {
@@ -529,8 +483,7 @@ async function boot(guard: TapGuard): Promise<void> {
   else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
   else window.setTimeout(mount, 0);
 
-  // The panel re-applies its own static labels on locale changes; here we
-  // refresh the localized dynamic fields and note the switch in the log.
+  // The panel re-applies its static labels on locale changes; refresh the dynamic fields here.
   onLocaleChange((locale) => {
     log(t('logLocaleSwitched', { locale: localeLabel(locale) }));
     render();
@@ -549,9 +502,8 @@ async function boot(guard: TapGuard): Promise<void> {
     tap.on('status', onStatus);
     tap.on('frame', onFrame);
 
-    // At document-start the driver's modulepreload links may not exist yet, so
-    // the automatic fingerprint pass can end up as "not checked". Re-run it once
-    // the page has loaded when the actual SDK exposes the optional helper.
+    // At document-start the driver's preload links may be missing, so the
+    // fingerprint pass can end up "not checked" — re-run it once the page loads.
     const refreshFingerprint = tap.refreshFingerprint;
     if (typeof refreshFingerprint === 'function') {
       const runRefresh = (): void => {
@@ -609,7 +561,6 @@ function tapState(status: TapStatusView | null | undefined): string {
   return typeof value === 'string' && value.length > 0 ? value : 'unknown';
 }
 
-/** Localized label for a raw tap state id; `readonly` renders as tap-proxy mode. */
 function stateLabel(state: string): string {
   switch (state) {
     case 'idle': return t('stateIdle');

@@ -1,9 +1,4 @@
-/**
- * Wooting Wootility share-profile import, as a userscript-side extension of
- * the SDK: parse -> convert -> backup-format JSON -> apply via the SDK's
- * `restoreKeyboardConfig` path. Layout-overlap numbers come from the SDK's
- * neutral `layoutOverlapInfo`, not from this module.
- */
+/** Wooting share-profile import: parse → convert → backup JSON → SDK restore. */
 
 export {
   WOOTING_DEVICE_TITLES,

@@ -1,11 +1,7 @@
 /**
- * Wooting key code -> Zetsu usage conversion table.
- *
- * Pins the non-character catalogue (media / system / browser / profile keys):
- * every entry must either resolve to a usage that Zetsu's 186-key catalogue
- * actually lists, or be an explicit `null` with a readable name for the
- * converter warning. This catches the low-byte shortcut regression that mapped
- * e-mail etc. to `0x108a` instead of `0x118a`.
+ * Pins the non-character catalogue: every keycode resolves to a Zetsu usage or
+ * an explicit `null` with a name. Guards the low-byte shortcut bug (`0x108a`
+ * instead of `0x118a`).
  */
 
 import assert from 'node:assert/strict';
@@ -106,8 +102,7 @@ test('the non-character catalogue is fully classified', () => {
     ...CONVERTIBLE.map(([code]) => code),
     ...UNSUPPORTED.map(([code]) => code),
   ]);
-  // Wootility v5.4.2 catalogue: 23 functions + 6 profile keys + 5 mouse keys
-  // + 7 media keys = 41 entries; 0xd3/0xdd..0xdf are not assigned.
+  // Wootility v5.4.2: 23 functions + 6 profile keys + 5 mouse + 7 media = 41 entries.
   assert.equal(classified.size, 41);
   const catalogueBytes = Object.keys(WOOTING_KEYCODE_USAGE_TABLE)
     .map(Number)
@@ -128,7 +123,6 @@ test('every non-character key has a readable name for warnings', () => {
     assert.equal(wootingKeycodeName(code), name);
   }
   assert.equal(wootingKeycodeName(0x01), null, 'character keys need no warning name');
-  // The name table exists for the converter warning path.
   assert.equal(WOOTING_KEYCODE_NAMES_TABLE[0xc7], 'Email');
 });
 

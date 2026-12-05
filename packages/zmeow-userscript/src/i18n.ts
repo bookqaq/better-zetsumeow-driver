@@ -1,17 +1,9 @@
 /**
- * Panel i18n: locale resolution, persistence and the zh-CN / en dictionary.
- *
- * The userscript runs with the GM grants declared in `build.mjs` and
- * `@sandbox JavaScript`: tap patches are anchored to the host page realm via
- * `unsafeWindow`, while `localStorage` is still the official driver page's
- * storage. Every key therefore carries the `zmeow-tap.` prefix to stay
- * independent of whatever the host page stores.
- *
- * Locale rules (per product decision):
- *   1. A previously stored choice always wins (manual switch or first-run pick).
- *   2. On first run the locale is `en` only when `navigator.languages` prefers
- *      English before any Chinese tag; anything else defaults to `zh-CN`.
- *   3. The first decision is persisted immediately so later runs stay stable.
+ * Panel i18n: locale resolution, persistence and the zh-CN / en dictionaries.
+ * `localStorage` is the driver page's storage, so every key carries the
+ * `zmeow-tap.` prefix. A stored choice always wins; on first run `en` only when
+ * `navigator.languages` prefers English before any Chinese tag; the first
+ * decision is persisted immediately.
  */
 
 export type Locale = 'zh-CN' | 'en';
@@ -20,7 +12,6 @@ const LOCALES: readonly Locale[] = ['zh-CN', 'en'];
 export const LOCALE_STORAGE_KEY = 'zmeow-tap.locale';
 
 const zhCN = {
-  // Head & tabs
   panelTitle: 'Better ZetsuMeow Driver',
   panelAria: 'Better ZetsuMeow Driver',
   tabMain: '主面板',
@@ -28,26 +19,21 @@ const zhCN = {
   collapsePanel: '收起面板',
   expandPanel: '展开面板',
 
-  // Info grid
   dtState: '状态',
   dtFingerprint: '指纹',
   dtFrames: '帧数',
   dtSdk: 'SDK',
 
-  // Phase badge
   phaseInstalling: '启动中',
   phaseReady: '运行中',
   phaseError: '错误',
 
-  // Connection states. `readonly` is surfaced as the tap-proxy mode wording;
-  // the raw state id never reaches the user.
   stateIdle: '未连接（等待设备）',
   stateActive: '已连接',
   stateReadonly: '通过 tap 代理连接',
   stateDisabled: '已禁用',
   stateUnknown: '未知',
 
-  // Actions (shared by buttons and log labels)
   actionKeyboard: '连接键盘',
   actionScreen: '连接屏幕',
   actionDisconnect: '断开连接',
@@ -61,16 +47,13 @@ const zhCN = {
   titleDownload: '下载已捕获的备份 JSON',
   titleRestore: '将已载入的备份写回设备',
 
-  // Groups
   groupBackup: '备份',
   groupRestore: '还原',
   groupWooting: 'Wooting 导入',
 
-  // Settings
   settingLanguage: '语言',
   settingHint: '语言在首次运行时按浏览器语言自动选择；在此手动切换会立即生效并保存。',
 
-  // Misc UI
   busyInProgress: '正在{label}…',
   transferInProgress: '正在{label}，请勿关闭页面…',
   busyFetchingWooting: '正在获取并转换 Wooting 配置…',
@@ -79,14 +62,11 @@ const zhCN = {
   loadValidated: '解析与校验通过',
   loadedFailed: '载入失败：{name}',
 
-  // Config summary
   configSummary: '{layers} 个重映射层、{colors} 个键色、{travel} 个行程键、{features} 项特性',
 
-  // SDK availability
   sdkAvailable: 'ZetsuTap 可用',
   sdkMissing: 'SDK 中缺少 ZetsuTap（请重新构建 SDK）',
 
-  // Logs
   logStatus: '状态：{state}',
   logReasons: '原因：{reasons}',
   logTapNotReady: '{action}：tap API 尚未就绪',
@@ -120,7 +100,6 @@ const zhCN = {
   logTapInstalled: 'tap 已安装（状态：{state}）',
   logInstallFailed: '安装失败：{error}',
 
-  // Config-transfer protection (safe view + page-input muting + page reload)
   logSafeViewEnter: '已把官方页切换到安全视图（设置页），开始 {action}',
   logSafeViewSkip: '未找到可用的官方页路由（{reason}），跳过安全视图切换',
   logSafeViewReturn: '已返回官方页原视图',
@@ -132,7 +111,6 @@ const zhCN = {
   logReloadCancelled: '已取消刷新页面；官方页面数据可能不是最新，建议稍后手动刷新',
   logReloadSkipped: '未检测到官方驱动应用，跳过刷新页面提示；建议手动刷新页面同步数据',
 
-  // Post-transfer reload confirmation (dialog)
   reloadDialogTitle: '刷新页面',
   reloadDialogBody:
     '还原/导入已改动设备配置，官方页面的缓存数据已过期。刷新页面后需要重新选择设备；取消、关闭或按 Esc 都不会刷新页面。',
@@ -140,21 +118,18 @@ const zhCN = {
   reloadDialogNow: '立即刷新',
   reloadDialogClose: '关闭',
 
-  // Release-mode one-step flows / restore dialog
   restoreDialogTitle: '还原设备配置',
   dialogHint: '选择备份 JSON 文件并确认后，会立即写入设备',
   dialogCancel: '取消',
   dialogConfirm: '确认还原',
   logBackupDownloaded: '备份完成，已开始下载 JSON（{summary}）',
 
-  // Layout-mismatch consent dialog (shared by debug and release builds)
   mismatchTitle: '布局不一致',
   mismatchBody:
     '备份文件使用 {backup} 布局，当前键盘是 {device} 布局。点击「同意还原」只写入两者重叠的 {shared} 个按键，其余 {skipped} 个按键的设置将被跳过。',
   mismatchBodySubset:
     '备份文件使用 {backup} 布局，当前键盘是 {device} 布局。备份中的 {shared} 个按键在当前键盘上都存在，点击「同意还原」即可还原。',
   mismatchConfirm: '同意还原',
-  // Wooting import reuses the same dialog with profile-worded copy.
   wootingMismatchBody:
     'Wooting 配置使用 {backup} 布局，当前键盘是 {device} 布局。点击「同意导入」只写入两者重叠的 {shared} 个按键，其余 {skipped} 个按键的设置将被跳过。',
   wootingMismatchBodySubset:
@@ -311,10 +286,7 @@ let current: Locale = 'zh-CN';
 let resolved = false;
 const listeners: Array<(locale: Locale) => void> = [];
 
-/**
- * Determine the locale for this run: stored choice first, otherwise the
- * browser-language detection, whose result is persisted on first use.
- */
+/** Stored choice first, else browser detection; the first-use result is persisted. */
 export function resolveInitialLocale(): Locale {
   if (resolved) return current;
   resolved = true;
@@ -373,11 +345,7 @@ function writeStoredLocale(locale: Locale): void {
   }
 }
 
-/**
- * First-run detection: walk `navigator.languages` in order and take the first
- * Chinese or English tag; English only wins when it outranks every Chinese
- * preference. Everything else falls back to the zh-CN default.
- */
+/** `navigator.languages`: English wins only when it outranks every Chinese tag; else zh-CN. */
 function detectLocale(): Locale {
   const languages = typeof navigator !== 'undefined' ? navigator.languages : undefined;
   if (languages === undefined || languages.length === 0) return 'zh-CN';

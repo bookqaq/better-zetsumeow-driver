@@ -1,18 +1,10 @@
 /**
- * Minimal shadow-DOM panel for Better ZetsuMeow Driver. No framework, no globals,
- * no SDK imports: `main.ts` owns all state and all SDK calls.
+ * Shadow-DOM panel: no framework, no globals, no SDK imports (`main.ts` owns all
+ * state and SDK calls). User-facing copy comes from `./i18n.ts`.
  *
- * User-facing copy comes from `./i18n.ts`: static markup carries `data-i18n`
- * attributes that are re-applied whenever the locale changes, dynamic values
- * (state/phase labels, log lines) arrive already localized from `main.ts`.
- *
- * Build modes (compile-time flag declared in src/build-mode.d.ts, folded by
- * build.mjs — the identifier never reaches a bundle):
- *   - debug: two-step backup (Backup → Download) and restore (Load restore
- *     file → Restore), connect buttons visible.
- *   - release: one-step backup (download starts right after capture), restore
- *     behind a pick + confirm dialog (cancel never writes), connect buttons
- *     compiled out of the markup and the dispatch.
+ * Build modes (compile-time flag folded by build.mjs): debug = two-step
+ * backup/restore plus connect buttons; release = one-step backup, restore behind
+ * a load + confirm dialog, connect buttons compiled out.
  */
 
 import { getLocale, onLocaleChange, setLocale, t } from './i18n.ts';
@@ -26,11 +18,8 @@ export interface FrameCounts {
 
 export interface PanelView {
   phase: string;
-  /** Localized phase text (e.g. 运行中) for the head badge. */
   phaseLabel: string;
-  /** Raw tap state id (idle/active/readonly/disabled) — drives the dot style. */
   state: string;
-  /** Localized state text; `readonly` renders as the tap-proxy wording. */
   stateLabel: string;
   fingerprint: string;
   sdk: string;
@@ -50,9 +39,7 @@ export type ConfigSummary = {
 export interface LoadedFileInfo {
   name: string;
   ok: boolean;
-  /** Numeric config summary (formatted via i18n) when `ok`. */
   summary?: ConfigSummary;
-  /** Error text when `!ok`. */
   error?: string;
 }
 
@@ -60,9 +47,7 @@ export interface LoadedFileInfo {
 export interface MismatchInfo {
   readonly backupLayout: string;
   readonly deviceLayout: string;
-  /** Keys present in both layouts — these are restored. */
   readonly sharedKeys: number;
-  /** Backup keys the active layout does not know — these are skipped. */
   readonly skippedKeys: number;
 }
 
@@ -70,23 +55,16 @@ export interface PanelHandlers {
   connectKeyboard(): void;
   connectScreen(): void;
   disconnect(): void;
-  /** Capture the device config into memory (no download dialog). */
   backup(): void;
   /** Download the previously captured backup as a JSON file (debug only). */
   downloadBackup(): void;
   /** Read and validate a restore file into memory (no device writes). */
   loadRestore(file: File): void;
-  /** Apply the previously loaded backup to the device. */
   restore(): void;
-  /** Fetch and import a Wooting profile by its Wootility share code. */
   importWooting(code: string): void;
 }
 
-/**
- * Pre-localized override texts for the consent dialog. Restore passes nothing
- * (the dialog then renders its own i18n copy from `info`); the Wooting import
- * passes body/confirm copy worded for profiles instead of backups.
- */
+/** Pre-localized consent-dialog copy; restore passes nothing, the Wooting import supplies profile wording. */
 export interface MismatchDialogText {
   readonly title?: string;
   readonly body: string;
@@ -97,35 +75,19 @@ export interface Panel {
   host: HTMLElement;
   update(view: PanelView): void;
   setBusy(label: string | null): void;
-  /** Show a page-filling "transfer in progress" hint (backup/restore/import). */
   setTransferHint(text: string | null): void;
-  /** Enable/disable a two-step action button (e.g. after backup/load). */
   setActionEnabled(action: 'download' | 'restore', enabled: boolean): void;
-  /** Show/hide the loaded restore-file status line (panel or dialog). */
   setLoadedFile(info: LoadedFileInfo | null): void;
-  /**
-   * Ask the user to confirm restoring/importing across a layout mismatch.
-   * Resolves `true` (write the overlapping keys) or `false` (cancel). `text`
-   * replaces the default restore wording with pre-localized copy.
-   */
+  /** Resolve `true` to write overlapping keys, `false` to cancel; `text` overrides the wording. */
   confirmLayoutMismatch(info: MismatchInfo, text?: MismatchDialogText): Promise<boolean>;
-  /**
-   * Ask whether to reload the driver page after a config-changing transfer.
-   * Resolves `true` only when the user clicks the confirm button; cancelling,
-   * pressing Esc or closing the dialog resolves `false` and must not reload.
-   */
+  /** Resolve `true` only on explicit confirm; cancel/Esc/close resolve `false` and must not reload. */
   confirmReload(): Promise<boolean>;
   log(message: string): void;
 }
 
 const LOG_LIMIT = 8;
 
-/**
- * Theme palette matching the official ZetsuMeow driver page:
- *   theme #ff4570 · text #000 · border #bababa · page #fff ·
- *   button fill #e3e4e5 · hover #c6c6c6 · soft fill #d8d8d8.
- * Status colours (green/amber/red) are our own, tuned for white backgrounds.
- */
+/** Palette sampled from the official driver page; status colours are ours. */
 const THEME = {
   accent: '#ff4570',
   text: '#000',
@@ -444,8 +406,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
   host.style.zIndex = '2147483647';
 
   const shadow = host.attachShadow({ mode: 'open' });
-  // Mode-conditional markup is inlined into this template as ternaries: the
-  // build folds the untaken branch (and its template literal) away entirely.
+  // Untaken mode branches (incl. their template literals) are folded away by the build.
   shadow.innerHTML = `
     <style>${STYLE}${__ZMEOW_RELEASE__ ? `
   .restore-dialog {
@@ -595,8 +556,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
   const mainView = requireElement<HTMLElement>(shadow, '[data-view="main"]');
   const settingsView = requireElement<HTMLElement>(shadow, '[data-view="settings"]');
   const localeSelect = requireElement<HTMLSelectElement>(shadow, '[data-field="locale"]');
-  // Same data-field name in both modes: outer input (debug) vs dialog input
-  // (release); exactly one exists per template.
+  // Same data-field name in both modes: exactly one input exists per template.
   const restoreFile = requireElement<HTMLInputElement>(shadow, '[data-field="restore-file"]');
   const wootingCodeInput = requireElement<HTMLInputElement>(shadow, '[data-field="wooting-code"]');
   const restoreDialog = __ZMEOW_RELEASE__
@@ -611,20 +571,16 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
     'button[data-action="mismatch-confirm"]',
   );
 
-  // Tab buttons switch views and must never be disabled by setBusy; the
-  // mismatch/reload dialog buttons must stay clickable too — they open during
-  // (or right after) a busy transfer, and disabling them would deadlock it.
+  // Tab and dialog buttons must stay enabled: they open during a busy transfer and disabling them would deadlock it.
   const actionButtons = Array.from(
     shadow.querySelectorAll<HTMLButtonElement>(
       'button[data-action]:not([data-action="collapse"]):not([data-action^="tab-"]):not([data-action^="mismatch-"]):not([data-action^="reload-"])',
     ),
   );
 
-  // Two-step action readiness (Backup → Download, Load file → Restore); kept
-  // here so setBusy's global disable can restore the correct enabled state.
+  // Two-step readiness, kept here so setBusy's global disable can restore it.
   let stateBackupReady = false;
   let stateRestoreReady = false;
-  // Last "Load restore file" outcome, re-rendered on locale changes.
   let lastLoaded: LoadedFileInfo | null = null;
 
   const applyStaticI18n = (): void => {
@@ -675,8 +631,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
       }
     }
     if (__ZMEOW_RELEASE__) {
-      // The dialog's confirm button is the actual readiness signal: it may only
-      // be pressed once a file parsed and validated successfully.
+      // The dialog's confirm button is the readiness signal: only after a file validated.
       const confirmButton = shadow.querySelector<HTMLButtonElement>('button[data-action="dialog-confirm"]');
       if (confirmButton !== null) confirmButton.disabled = !(info !== null && info.ok);
     }
@@ -700,9 +655,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
     }
   };
 
-  // One dispatch table per mode: the release build only learns about actions
-  // that exist in its markup (no connect buttons, no two-step entries); the
-  // debug build never sees the dialog actions.
+  // One dispatch table per mode: release only knows its markup's actions, debug never sees dialog actions.
   const actionHandlers = new Map<string, () => void>();
   const bindAction = (action: string, run: () => void): void => {
     actionHandlers.set(action, run);
@@ -730,9 +683,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
     bindAction('restore', () => handlers.restore());
   }
 
-  // Layout-mismatch consent (both modes): the promise from
-  // confirmLayoutMismatch resolves via the dialog buttons or any dialog close
-  // (Esc key); settling is idempotent, the close event is the safety net.
+  // Consent dialog: settle via buttons or any close (Esc); settling is idempotent, close is the safety net.
   let mismatchSettle: ((agreed: boolean) => void) | null = null;
   const settleMismatch = (agreed: boolean): void => {
     const settle = mismatchSettle;
@@ -746,10 +697,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
   bindAction('mismatch-cancel', () => settleMismatch(false));
   mismatchDialog.addEventListener('close', () => settleMismatch(false));
 
-  // Post-transfer reload confirmation (both modes): every dismissal path —
-  // cancel, the × button, Esc or a backdrop click — resolves `false`; only the
-  // explicit "reload now" button resolves `true`, so a closed dialog never
-  // reloads the driver page.
+  // Reload dialog: only "reload now" resolves true; cancel/×/Esc/backdrop all resolve false.
   let reloadSettle: ((confirmed: boolean) => void) | null = null;
   const settleReload = (confirmed: boolean): void => {
     const settle = reloadSettle;
@@ -782,10 +730,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
   };
   pickFile(restoreFile, handlers.loadRestore);
 
-  // Enter in the share-code field triggers the same action as the Import
-  // button (the dispatch respects the busy state; an empty code is reported
-  // by main.ts). The isComposing check keeps an IME's confirm-Enter (key is
-  // also "Enter" while composing) from submitting unfinished candidate text.
+  // Enter submits the share code; the isComposing guard keeps an IME's confirm-Enter from submitting.
   wootingCodeInput.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
@@ -799,9 +744,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
     if (value === 'zh-CN' || value === 'en') setLocale(value);
   });
 
-  // Re-apply static labels (incl. the collapse button title, which setCollapsed
-  // overrides) and the loaded-file line whenever the locale changes; the
-  // dynamic state/phase labels are refreshed by main.ts via update().
+  // Locale switch: re-apply static labels, the collapse title and the loaded-file line.
   onLocaleChange(() => {
     applyStaticI18n();
     localeSelect.value = getLocale();
@@ -833,8 +776,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
 
   const applyActionEnabled = (action: 'download' | 'restore', enabled: boolean): void => {
     if (action === 'restore' && __ZMEOW_RELEASE__) {
-      // Release: the Restore button is the dialog opener (always available);
-      // readiness is expressed by the dialog's confirm button instead.
+      // Release: Restore opens the dialog; the dialog's confirm button expresses readiness.
       return;
     }
     if (action === 'download') stateBackupReady = enabled;
@@ -850,14 +792,12 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
       busyField.hidden = label === null;
       busyField.textContent = label === null ? '' : t('busyInProgress', { label });
       for (const button of actionButtons) button.disabled = label !== null;
-      // The two-step buttons depend on captured state, not just busy-ness;
-      // main.ts re-applies their enabled state via setActionEnabled.
+      // Two-step buttons depend on captured state; main.ts re-applies it.
       if (label !== null) return;
       applyActionEnabled('download', stateBackupReady);
       applyActionEnabled('restore', stateRestoreReady);
       if (__ZMEOW_RELEASE__) {
-        // The busy loop re-enabled every action button, including the dialog's
-        // confirm; re-derive its state from the loaded-file info instead.
+        // Re-derive the dialog confirm from the loaded-file info.
         renderLoaded();
       }
     },
@@ -873,9 +813,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
       renderLoaded();
     },
     confirmLayoutMismatch(info: MismatchInfo, text?: MismatchDialogText): Promise<boolean> {
-      // One shared <dialog>: restore renders its own i18n copy from `info`,
-      // the Wooting import renders caller-supplied pre-localized copy. All
-      // three fields are always set so a previous dialog cannot leak through.
+      // One shared <dialog>: all three fields are always set so a previous dialog cannot leak through.
       mismatchTitle.textContent = text?.title ?? t('mismatchTitle');
       mismatchBody.textContent =
         text !== undefined
@@ -893,8 +831,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
                 shared: info.sharedKeys,
               });
       mismatchConfirmButton.textContent = text?.confirm ?? t('mismatchConfirm');
-      // A stale waiter (should not exist — the close event settles it) counts
-      // as cancelled so the new question always owns the dialog.
+      // A stale waiter counts as cancelled so the new question owns the dialog.
       settleMismatch(false);
       mismatchDialog.showModal();
       return new Promise<boolean>((resolve) => {
@@ -902,8 +839,7 @@ export function mountPanel(handlers: PanelHandlers, initial: PanelView): Panel {
       });
     },
     confirmReload(): Promise<boolean> {
-      // A stale waiter (should not exist — the close event settles it) counts
-      // as cancelled so the new question always owns the dialog.
+      // A stale waiter counts as cancelled so the new question owns the dialog.
       settleReload(false);
       reloadDialog.showModal();
       return new Promise<boolean>((resolve) => {

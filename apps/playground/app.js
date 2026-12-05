@@ -1,12 +1,6 @@
 /**
- * ZetsuMeow SDK Playground.
- *
- * Plain ES module, no bundler, no framework, no CDN. All SDK calls live in this
- * file so the page keeps working when the SDK signatures move: fix them here.
- *
- * Serve the repository root over HTTP, then open:
- *   http://localhost:8099/apps/playground/
- * The SDK is loaded from ../../packages/zmeow-sdk/dist/index.js.
+ * ZetsuMeow SDK Playground: plain ES module, no bundler/framework/CDN; all SDK
+ * calls live here. Serve the repo root and open http://localhost:8099/apps/playground/.
  */
 
 import { KEY_CATALOG } from './key-catalog.js';
@@ -127,9 +121,7 @@ const els = {
   log: $('log'),
 };
 
-// ---------------------------------------------------------------------------
-// state
-// ---------------------------------------------------------------------------
+// ---- state ----
 
 let ZetsuKeyboard = null;
 let isWebHidSupported = null;
@@ -148,10 +140,7 @@ let screenTimer = 0;
 let screenOpen = false;
 let screenImage = null;
 let sendingScreen = false;
-/**
- * Snapshots of the remap table taken right before each edit, newest last.
- * `{ layer, snapshot, action, at }` — the "restore to before this change" stack.
- */
+/** Remap snapshots taken before each edit, newest last: the "restore to before this change" stack. */
 const remapUndo = [];
 const REMAP_UNDO_LIMIT = 20;
 const screenCtx = els.screenCanvas.getContext('2d', { willReadFrequently: true });
@@ -163,9 +152,7 @@ const travelEventState = new Map();
 const pendingTravel = new Map();
 let travelRaf = 0;
 
-// ---------------------------------------------------------------------------
-// small helpers
-// ---------------------------------------------------------------------------
+// ---- small helpers ----
 
 function log(message, level = 'info') {
   const line = document.createElement('div');
@@ -310,9 +297,7 @@ function requireSelection(count) {
   return [...selected];
 }
 
-// ---------------------------------------------------------------------------
-// SDK loading
-// ---------------------------------------------------------------------------
+// ---- SDK loading ----
 
 async function loadSdk() {
   try {
@@ -369,9 +354,7 @@ function updateHidSupport() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// controls state
-// ---------------------------------------------------------------------------
+// ---- controls state ----
 
 function screenSupported() {
   if (!kb) return false;
@@ -436,9 +419,7 @@ function syncControls() {
   updateRemapUndoHint();
 }
 
-// ---------------------------------------------------------------------------
-// connection
-// ---------------------------------------------------------------------------
+// ---- connection ----
 
 async function connectKeyboard() {
   if (!ZetsuKeyboard || connecting || kb) return;
@@ -545,8 +526,7 @@ function handleKeyboardEvent(name, payload) {
       if (bytes) {
         const cmd = bytes[2];
         inputCmdCounts.set(cmd, (inputCmdCounts.get(cmd) ?? 0) + 1);
-        // Log the first report of each command so the console is diagnostic
-        // without being flooded at ~50 reports/second during a key test.
+        // Log the first report per command: diagnostic without ~50 reports/s spam.
         if (!loggedInputCmds.has(cmd)) {
           loggedInputCmds.add(cmd);
           log(
@@ -592,8 +572,7 @@ async function disconnectKeyboard() {
   els.btnDisconnect.disabled = true;
   try {
     if (testRunning) {
-      // Never leave the firmware in the cmd 48 stream: it keeps reporting
-      // travel instead of typing until the end command arrives.
+      // Never leave the firmware in the cmd 48 stream: it reports travel instead of typing.
       try {
         await handle.stopKeyTest();
         log('断开前已结束按键测试', 'warn');
@@ -679,9 +658,7 @@ function resetSession(reason) {
   if (reason) log(`会话已重置：${reason}`);
 }
 
-// ---------------------------------------------------------------------------
-// connection UI
-// ---------------------------------------------------------------------------
+// ---- connection UI ----
 
 function setInfo(name, value) {
   const el = els.deviceInfo.querySelector(`[data-info="${name}"]`);
@@ -739,9 +716,7 @@ function getLayoutKeys() {
   return Array.isArray(fromLayout) ? fromLayout : [];
 }
 
-// ---------------------------------------------------------------------------
-// layout rendering
-// ---------------------------------------------------------------------------
+// ---- layout rendering ----
 
 function geometryOf(key) {
   const g = key?.geometry;
@@ -755,9 +730,8 @@ function geometryOf(key) {
 }
 
 function groupRows(keys, unit) {
-  // The reference layout tables put the optional F-row at y≈0.2 while the main
-  // key rows start at y≈0.5, so a plain y*unit transform overlaps. Group rows
-  // by their reported y (0.15u tolerance) and stack them in that order instead.
+  // Reference tables put the F-row at y≈0.2 and main rows at y≈0.5, so y*unit
+  // overlaps; group rows by reported y (0.15u) and stack them in that order.
   const anchors = [];
   for (const key of keys) {
     const y = key.geometry.y;
@@ -897,9 +871,7 @@ function updateSelectionUI() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// light
-// ---------------------------------------------------------------------------
+// ---- light ----
 
 function applyLightToForm(light) {
   if (light.mode != null) els.lightMode.value = String(Math.max(0, Math.min(9, Number(light.mode) || 0)));
@@ -957,9 +929,7 @@ async function readKeyColors() {
   log('键色已读取', 'ok');
 }
 
-// ---------------------------------------------------------------------------
-// key configuration
-// ---------------------------------------------------------------------------
+// ---- key configuration ----
 
 function groupForTarget(entry) {
   const code = entry.textCode;
@@ -1003,11 +973,8 @@ function normalizeTargetEntries(rawEntries) {
     .filter((entry) => Number.isInteger(entry.usage) && entry.usage >= 0 && entry.usage <= 0xffff);
 }
 
-/**
- * The SDK's `resolveTargetUsage()` treats numbers as HID usages, so every
- * target option carries a HID usage as its value. This also exposes the media /
- * system / mouse / device entries that have no `textCode`.
- */
+/** Options carry HID usages because `resolveTargetUsage()` treats numbers as
+ * usages; this also exposes entries that have no `textCode`. */
 function populateTargetSelects(rawEntries = KEY_CATALOG) {
   targetEntries = normalizeTargetEntries(rawEntries);
   const grouped = new Map();
@@ -1077,8 +1044,7 @@ async function remapSelection() {
   const layer = Number(els.layerSelect.value);
   await captureRemapBeforeChange(layer, '重映射');
   for (const hardCode of hardCodes) {
-    // verify: read the layer back and rewrite once if the firmware dropped the
-    // report — a dropped write looks exactly like "重映射没有生效".
+    // verify: read back and rewrite once if the firmware dropped the write.
     await kb.setKeyRemap(hardCode, target, { layer, verify: true, settleMs: 250 });
     log(`重映射：${titleOfKey(hardCode)} → ${targetLabel(target)}（layer ${layer}，读回确认 ${hex(target, 4)}）`, 'ok');
   }
@@ -1104,10 +1070,7 @@ async function resetRemapSelection() {
   log(`已恢复 ${written.length} 个键的重映射（layer ${layer}）：${details.join('、')}`, 'ok');
 }
 
-/**
- * Record the layer's current remap before a write, so "恢复到本次修改前" can put
- * it back. Best effort: a failed snapshot must not block the edit itself.
- */
+/** Snapshot the layer before a write so "恢复到本次修改前" can put it back; best effort. */
 async function captureRemapBeforeChange(layer, action) {
   try {
     const snapshot = await kb.captureRemapSnapshot({ layers: [layer] });
@@ -1261,9 +1224,7 @@ async function restoreDefaults() {
   log('已请求恢复默认配置', 'ok');
 }
 
-// ---------------------------------------------------------------------------
-// travel
-// ---------------------------------------------------------------------------
+// ---- travel ----
 
 let travelPrefillTimer = 0;
 
@@ -1312,7 +1273,6 @@ async function applyTravel() {
   };
 
   if (hardCodes.length === 1) {
-    // Single-key path: only this key is touched.
     const hardCode = hardCodes[0];
     await kb.setKeyTravel(hardCode, entry);
     log(
@@ -1342,9 +1302,7 @@ async function readTravelConfig() {
   log('行程配置已读取（全部键）', 'ok');
 }
 
-// ---------------------------------------------------------------------------
-// key test + travel visualization
-// ---------------------------------------------------------------------------
+// ---- key test + travel visualization ----
 
 function ensureTravelRow(hardCode, key) {
   let row = travelRows.get(hardCode);
@@ -1406,8 +1364,7 @@ function flushTravel() {
     row.value.textContent = mm.toFixed(2);
     row.rowEl.classList.remove('is-released');
 
-    // Do not append an event for every animation frame: log the press edge and
-    // then at most ~5 events/second per key.
+    // Log the press edge, then at most ~5 events/second per key, not every frame.
     const now = performance.now();
     const last = travelEventState.get(hardCode);
     const pressed = last ? last.mm <= 0.05 && mm > 0.05 : mm > 0.05;
@@ -1480,9 +1437,7 @@ function clearTestOutput() {
   log('测试输出已清空');
 }
 
-// ---------------------------------------------------------------------------
-// screen
-// ---------------------------------------------------------------------------
+// ---- screen ----
 
 function refreshScreenStatus() {
   if (!kb) {
@@ -1642,23 +1597,15 @@ async function sendScreenImage() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// event wiring
-// ---------------------------------------------------------------------------
+// ---- event wiring ----
 
-/**
- * End a running key test before a configuration write.
- *
- * A device left in the `cmd 48` stream keeps reporting travel instead of typing,
- * so every write button calls this first and says so in the log. Reads and the
- * test buttons themselves pass `{ write: false }`.
- */
+/** End a running key test before a config write: a device left in the `cmd 48`
+ * stream reports travel instead of typing. Reads and test buttons pass `{ write: false }`. */
 async function ensureTestStopped(actionLabel) {
   if (!kb || !testRunning) return;
   try {
     await kb.stopKeyTest();
-    // Give the firmware a moment to leave the cmd 48 stream before any write:
-    // config reads issued too early after test-end can time out.
+    // Let the firmware leave the cmd 48 stream: config reads too early time out.
     await sleepMs(400);
     log(`写配置前已自动结束按键测试（${actionLabel}）`, 'warn');
   } catch (err) {
@@ -1695,9 +1642,8 @@ function wireEvents() {
   els.btnDisconnect.addEventListener('click', () => {
     void disconnectKeyboard();
   });
-  // Reload / tab close during a key test would otherwise leave the firmware in
-  // its cmd 48 stream. Chrome may not flush the report during unload, which is
-  // why disconnect() and the write guards also send the end command.
+  // Reload during a key test would strand the firmware in cmd 48; unload reports
+  // may not flush, so disconnect() and the write guards also send the end command.
   window.addEventListener('pagehide', () => {
     if (!kb || !testRunning) return;
     try {
@@ -1763,9 +1709,8 @@ function wireEvents() {
   runAction(els.btnTestStop, '停止按键测试', stopKeyTest, { write: false });
   els.btnTestClear.addEventListener('click', clearTestOutput);
 
-  // Screen open MUST be invoked synchronously from the click handler so Web
-  // Serial still sees a user gesture. openScreenLink() calls openScreen() before
-  // its first await, so this is safe.
+  // openScreen() must run synchronously in the click handler so Web Serial sees the
+  // user gesture; openScreenLink() calls it before its first await.
   els.btnScreenOpen.addEventListener('click', async () => {
     if (!kb) {
       log('键盘未连接', 'warn');
@@ -1837,9 +1782,7 @@ function wireEvents() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// boot
-// ---------------------------------------------------------------------------
+// ---- boot ----
 
 async function boot() {
   populateTargetSelects();

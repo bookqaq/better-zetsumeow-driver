@@ -1,11 +1,4 @@
-/**
- * Client-level tests for {@link ZetsuKeyboard}.
- *
- * A {@link MockTransport} is injected instead of WebHID so the whole connect /
- * read / write path can be exercised under plain Node. Every device response is
- * built from the same frame builder the SDK uses, which keeps the tests honest
- * about length/CRC layout.
- */
+/** Client tests for {@link ZetsuKeyboard}; `MockTransport` replies use the SDK's own frame builder. */
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -536,9 +529,7 @@ test('getKeyMap waits past the inter-frame idle window for the first frame', asy
   transport.send = async (frame: Uint8Array): Promise<void> => {
     await originalSend(frame);
     if (frame[2] !== 35) return;
-    // The device can stay busy well past the 90 ms idle window before it
-    // answers (e.g. a driver page issuing its own exchanges on a shared
-    // handle); the first frame must be bounded by maxMs, not idleMs.
+    // The first frame must be bounded by maxMs, not idleMs (a busy shared handle delays the answer).
     const first = buildFrame(35, [0, 0x0e, 0x00, 0x1e, 0x0f, 0x00, 0x1f]);
     const second = buildFrame(35, [0, 0x10, 0x00, 0x20]);
     setTimeout(() => {
@@ -688,10 +679,7 @@ interface RemapDeviceState {
   dropWrites: number;
 }
 
-/**
- * Attach a mutable `cmd 35` remap table to the mock transport, so capture and
- * restore can be tested against a device that remembers what was written.
- */
+/** Attach a mutable `cmd 35` remap table so capture/restore see what was written. */
 function attachRemapDevice(transport: MockTransport): RemapDeviceState {
   const tables = new Map<number, Map<number, number>>();
   const writes: Array<{ layer: number; hardCode: number; usage: number }> = [];

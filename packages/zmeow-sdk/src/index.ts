@@ -1,9 +1,4 @@
-/**
- * Public surface of `@bookqaq/zmeow-sdk`.
- *
- * Everything is dependency free and free of side effects: importing this module
- * never touches `navigator.hid` / `navigator.serial`.
- */
+/** Public surface of `@bookqaq/zmeow-sdk`; side-effect free, never touches `navigator.hid`/`serial`. */
 
 // High level client
 export { PRODUCTS, ZetsuKeyboard, describeRemapEntries } from './keyboard.ts';

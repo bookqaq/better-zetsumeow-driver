@@ -1,7 +1,4 @@
-/**
- * Driver tap layer: observe/rewrite the official page's WebHID and Web Serial
- * traffic, and optionally open an active SDK connection on the same handles.
- */
+/** Driver tap layer: observe/rewrite the official page's traffic, optionally with an active link. */
 
 export { HidTap } from './hid-tap.ts';
 export type { HidTapOptions } from './hid-tap.ts';

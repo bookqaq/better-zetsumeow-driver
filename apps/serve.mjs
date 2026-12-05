@@ -1,20 +1,8 @@
 #!/usr/bin/env node
-/**
- * Zero-dependency static server for the playground.
- *
- * `python3 -m http.server` is single threaded and drops connections when the
- * browser requests ~20 ES modules in parallel (`ERR_CONNECTION_RESET` shows up
- * as "Failed to fetch dynamically imported module"). Node's HTTP server handles
- * those requests concurrently and sends `no-cache`, so a rebuilt `dist/` is
- * always picked up after a refresh.
- *
- * Serves the whole repository root, so both `apps/playground/` and
- * `apps/simulator/` can be reached (the simulator needs the userscript `dist/` too).
- *
- * Usage (from the repo root):
- *   node apps/serve.mjs
- *   PORT=8100 node apps/serve.mjs
- */
+/** Static server for the playground and simulator: Node's HTTP server takes the
+ * parallel ES module loads that single-threaded `python3 -m http.server` resets,
+ * and sends `no-cache` so a rebuilt dist/ is never stale. Serves the repo root;
+ * usage: node apps/serve.mjs (PORT=8100 to override). */
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';

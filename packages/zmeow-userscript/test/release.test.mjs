@@ -239,8 +239,7 @@ test('--publish uploads npm and GitHub release assets', async () => {
           ZMEOW_NPM_BIN: fakeNpm,
           ZMEOW_TEST_NPM_LOG: npmLog,
           ZMEOW_TEST_NPM_SNAPSHOT: npmSnapshot,
-          // Empty on purpose: the test must exercise the built-in GitHub repo
-          // defaults (owner/repo), not a repository injected by the environment.
+          // Empty on purpose: exercise the built-in GitHub repo defaults.
           GITHUB_REPOSITORY: '',
         },
       },

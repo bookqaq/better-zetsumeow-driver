@@ -1,16 +1,7 @@
 /**
- * ZetsuMeow screen (Web Serial) client.
- *
- * The screen is a separate USB serial interface (115200 8N1) that does not
- * follow the keyboard's HID protocol. Two commands exist:
- *
- *   112 `prepare`  payload: [0, frameCount, ...15-byte image name]
- *   113 `transfer` payload: [0, ...RGB565 bytes (all frames concatenated)]
- *
- * The device answers `112` with a frame whose first payload byte is `>= 1`;
- * only then is the image data sent. Everything is lazy: constructing a
- * `ZetsuScreen` never touches `navigator.serial`, `open()` must run inside a
- * user gesture (`requestPort`), and `sendImage()` never closes the link.
+ * Screen (Web Serial) client: separate 115200 8N1 link. `112` prepare `[0, frameCount, 15-byte
+ * name]`, `113` transfer `[0, ...RGB565]`; the `112` ACK is a frame whose first payload byte is
+ * `>= 1`. Fully lazy: `open()` needs a user gesture, `sendImage()` never closes the link.
  */
 
 import {
@@ -45,22 +36,11 @@ export interface ScreenFrame {
 
 export interface ZetsuScreenOptions {
   readonly product: ProductInfo;
-  /**
-   * When true, `ensureOpen()` tries to silently reuse a port already granted to
-   * the page instead of requiring a user gesture. Defaults to `false`, matching
-   * the driver, which calls `requestPort()` every time.
-   */
+  /** Reuse an already granted port instead of `requestPort()` (no gesture); the driver always prompts. */
   readonly reuseGrantedPort?: boolean;
-  /**
-   * Attach to an existing port instead of calling `requestPort()`. Used by the
-   * tap bridge to drive a port the page already opened. The port is not opened
-   * or closed by the screen handle.
-   */
+  /** Attach to an existing port (tap bridge); this handle neither opens nor closes it. */
   readonly port?: SerialPortLike;
-  /**
-   * When `false` with {@link port}, the port is already open and is left open
-   * on `close()`. Defaults to `true` (normal ownership).
-   */
+  /** With {@link port}, `false` means it is already open and is left open on `close()`. */
   readonly openPort?: boolean;
   readonly baudRate?: number;
   /** How long to wait for the device ACK of command 112. Defaults to 2000 ms. */
@@ -74,17 +54,13 @@ export interface ScreenSendOptions {
   /** Image name, default `gif1`. Truncated/padded to 15 bytes. */
   readonly name?: string;
   readonly onProgress?: (progress: ScreenProgress) => void;
-  /**
-   * Split command 113 into chunks of this many image bytes. Must be a multiple
-   * of 2 so pixels are never split. Defaults to sending everything in one frame.
-   */
+  /** Split `113` into chunks of this many image bytes (even, so pixels are not split). */
   readonly chunkSize?: number;
 }
 
 /**
- * Lazy handle over the screen serial port. One instance per `ZetsuKeyboard`
- * (see `Keyboard.openScreen()`); operations follow the "connect keyboard HID
- * first, request the serial port only when the screen tab is opened" flow.
+ * Lazy handle over the screen serial port, one per keyboard: nothing touches `navigator.serial`
+ * until `open()`.
  */
 export class ZetsuScreen {
   private readonly product: ProductInfo;
@@ -119,10 +95,7 @@ export class ZetsuScreen {
     return this.product.isScreen;
   }
 
-  /**
-   * Requests the serial port and opens it. Must be called from a user gesture
-   * (click handler) because of `navigator.serial.requestPort()`. Idempotent.
-   */
+  /** Request the port and open it; the first call must run inside a user gesture. Idempotent. */
   async open(): Promise<void> {
     this.assertSupported();
     if (this.isOpen) return;
@@ -153,10 +126,7 @@ export class ZetsuScreen {
     await this.attach(port);
   }
 
-  /**
-   * Tries to reuse an already granted port without a user gesture. Returns
-   * `true` when a matching port was found and opened.
-   */
+  /** Reuse an already granted port without a gesture; `true` when a matching port was opened. */
   async openGranted(): Promise<boolean> {
     if (this.isOpen) return true;
     if (!this.supported) return false;
@@ -194,10 +164,8 @@ export class ZetsuScreen {
   }
 
   /**
-   * Ensures the link is open without prompting unless `reuseGrantedPort` was
-   * requested. Throws `ScreenPermissionRequiredError` when a user gesture is
-   * still needed, and `ScreenNotConnectedError` when the link was closed after
-   * having been opened.
+   * Open without prompting unless `reuseGrantedPort`: throws `ScreenPermissionRequiredError` when a
+   * gesture is still needed, `ScreenNotConnectedError` when the link was closed after being opened.
    */
   async ensureOpen(): Promise<void> {
     if (this.isOpen) return;
@@ -215,10 +183,7 @@ export class ZetsuScreen {
     throw new ScreenPermissionRequiredError();
   }
 
-  /**
-   * Sends 1..maxFrames RGBA frames: command 112, wait for the device ACK, then
-   * one or more command 113 frames carrying RGB565 data. The link stays open.
-   */
+  /** Send RGBA frames: `112` + ACK, then `113` chunk(s); the link stays open. */
   async sendImage(options: ScreenSendOptions): Promise<void> {
     this.assertSupported();
     await this.ensureOpen();
@@ -250,8 +215,7 @@ export class ZetsuScreen {
     await this.sendAndWaitForAck(transport, PREPARE_COMMAND, preparePayload);
     report({ phase: 'prepare', percent: 100 });
 
-    // 113: transfer. All frames are concatenated into one payload unless
-    // `chunkSize` asks for fragmentation; every frame starts with a zero byte.
+    // `113`: concatenated frames, or fragments of `chunkSize`; every frame starts with a zero byte.
     const step = chunkSize !== undefined && chunkSize < totalBytes ? chunkSize : totalBytes;
     let sentBytes = 0;
     for (let offset = 0; offset < totalBytes; offset += step) {
@@ -420,10 +384,7 @@ export function encodeRgb565(frame: ScreenFrame): Uint8Array {
   return output;
 }
 
-/**
- * Encodes the 15-byte image name: Latin-1 bytes, right-padded with zeros and
- * truncated to `length`.
- */
+/** Encode the 15-byte image name: Latin-1, right-padded with zeros, truncated to `length`. */
 export function encodeScreenName(name: string, length = 15): Uint8Array {
   const size = Math.max(0, Math.trunc(length));
   const output = new Uint8Array(size);

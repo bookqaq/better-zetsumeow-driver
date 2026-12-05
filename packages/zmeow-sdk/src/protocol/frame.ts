@@ -1,18 +1,6 @@
 /**
- * HID report framing.
- *
- * Every command is a fixed 64-byte report:
- *
- * ```
- * [0] = head (0xAB)
- * [1] = payload length (1..60)
- * [2] = command id
- * [3] = checksum
- * [4..4+len) = payload
- * [4+len..64) = zero padding
- * ```
- *
- * Checksum: `(length + command + lastPayloadByte) & 0xff`.
+ * HID report framing: fixed 64-byte report `[0]=0xAB, [1]=length (1..60), [2]=command, [3]=checksum,
+ * [4..4+len)=payload, rest zero padding`. Checksum = `(length + command + lastPayloadByte) & 0xff`.
  */
 import { ValidationError } from '../errors.ts';
 
@@ -37,11 +25,7 @@ export interface ParsedFrame {
   readonly bytes: Uint8Array;
 }
 
-/**
- * `(length + command + lastPayloadByte) & 0xff`.
- *
- * The last payload byte lives at index `length + 3`.
- */
+/** Checksum `(length + command + lastPayloadByte) & 0xff`; the last payload byte is at `length + 3`. */
 export function computeChecksum(length: number, command: number, lastPayloadByte: number): number {
   return (length + command + lastPayloadByte) & 0xff;
 }
@@ -54,12 +38,8 @@ export interface BuildFrameOptions {
 }
 
 /**
- * Builds a complete report for `command`.
- *
- * The checksum is written automatically; the remaining bytes stay zero.
- *
- * @throws ValidationError when the payload is empty, longer than 60 bytes or
- * does not fit into the requested report size.
+ * Build a complete report for `command`; the checksum is written automatically and remaining bytes
+ * stay zero. Throws `ValidationError` on an empty/oversized payload.
  */
 export function buildFrame(
   command: number,
@@ -89,14 +69,7 @@ export function buildFrame(
   return bytes;
 }
 
-/**
- * Parses a raw report.
- *
- * Returns `null` when the head byte is not {@link REPORT_HEAD}, when the
- * declared length is impossible (`length < 1` or the payload runs past the end
- * of `bytes`). The checksum is exposed but not enforced: callers may want to
- * log corrupted reports rather than drop them.
- */
+/** Parse a raw report; `null` on a bad head byte or impossible length. The checksum is exposed, not enforced. */
 export function parseFrame(bytes: Uint8Array): ParsedFrame | null {
   if (bytes.length < REPORT_HEADER_SIZE) return null;
   const head = bytes[0] ?? 0;

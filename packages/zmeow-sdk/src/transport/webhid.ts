@@ -1,13 +1,4 @@
-/**
- * WebHID transport.
- *
- * {@link HidTransport} adapts a `HIDDevice` (structurally typed as
- * {@link HidDeviceLike}) to the shared {@link Transport} contract: fixed
- * 64-byte report frames, input-report fan-out and typed SDK errors.
- *
- * The module is DOM-global free at import time: `navigator.hid` is looked up on
- * demand so the package stays loadable (and testable) under plain Node.
- */
+/** WebHID transport: adapts a `HIDDevice` to {@link Transport}. `navigator.hid` is looked up on demand (Node-safe). */
 
 import {
   DeviceOpenError,
@@ -41,12 +32,8 @@ export interface HidTransportOptions {
 }
 
 /**
- * Byte-pipe implementation over WebHID.
- *
- * Event listeners are attached in the constructor (and re-attached by a later
- * `open()` after `close()`), so a device that disappears before `open()` is
- * still observed. The transport owns no device state beyond `openState`: it
- * never calls `HIDDevice.forget()`.
+ * Byte-pipe over WebHID. Listeners attach in the constructor so a pre-`open()` disconnect is still
+ * observed; the transport never calls `HIDDevice.forget()`.
  */
 export class HidTransport implements Transport {
   readonly kind = 'hid' as const;
@@ -73,10 +60,7 @@ export class HidTransport implements Transport {
     return this.openState;
   }
 
-  /**
-   * Open the underlying device. Idempotent: a device that is already `opened`
-   * is adopted without another `open()` call.
-   */
+  /** Open the device; idempotent, adopting an already-opened device. */
   async open(): Promise<void> {
     if (this.openState) return;
     this.startListening();
@@ -93,11 +77,7 @@ export class HidTransport implements Transport {
     this.openState = true;
   }
 
-  /**
-   * Close the underlying device. Idempotent: listeners are removed first and
-   * the device is only closed when it is still open. Close failures are
-   * swallowed because the transport is already unusable at that point.
-   */
+  /** Close the device; idempotent, teardown failures swallowed. */
   async close(): Promise<void> {
     this.openState = false;
     this.stopListening();
@@ -105,8 +85,7 @@ export class HidTransport implements Transport {
     try {
       await this.hidDevice.close();
     } catch {
-      // The link is closed from the SDK's point of view regardless. Never
-      // escalate a teardown failure, and never call `forget()` here.
+      // The link is closed for the SDK regardless; never escalate teardown failures or call `forget()`.
     }
   }
 
@@ -150,19 +129,14 @@ export class HidTransport implements Transport {
   private stopListening(): void {
     if (!this.listening) return;
     const remove = this.hidDevice.removeEventListener;
-    // A device without removeEventListener (some structural fakes) cannot be
-    // detached: keep `listening` true so a later open() does not register the
-    // handlers a second time.
+    // Fakes without removeEventListener cannot detach; keep `listening` so open() does not re-register.
     if (typeof remove !== 'function') return;
     remove.call(this.hidDevice, INPUT_REPORT_EVENT, this.handleInputReport);
     remove.call(this.hidDevice, DISCONNECT_EVENT, this.handleDisconnect);
     this.listening = false;
   }
 
-  /**
-   * Copy the report out of the live `DataView` before handing it to listeners:
-   * the browser may reuse the buffer once the handler returns.
-   */
+  /** Copy out of the live `DataView`: the browser may reuse the buffer once the handler returns. */
   private readonly handleInputReport = (event: unknown): void => {
     const data = (event as HidInputReportEvent | null | undefined)?.data;
     if (!data) return;
@@ -193,14 +167,8 @@ export function isWebHidSupported(): boolean {
 }
 
 /**
- * Show the WebHID device chooser and return the first granted device.
- *
- * @throws {UnsupportedError} when WebHID is unavailable.
- * @throws {UserCancelledError} when the chooser was dismissed (empty result,
- * `NotFoundError`/`AbortError`, or a cancellation message).
- * @throws {TransportError} when the chooser fails for any other reason (the
- * browser refused the request: permission policy, insecure context, …). WebHID
- * itself exists, so that is a transport failure, not an "unsupported runtime".
+ * Show the WebHID chooser and return the first granted device. `UserCancelledError` when dismissed
+ * (`NotFoundError`/`AbortError`/cancel message), `TransportError` for any other chooser failure.
  */
 export async function requestHidDevice(filters: readonly HidDeviceFilter[]): Promise<HidDeviceLike> {
   const hid = getHidApi();
@@ -223,11 +191,7 @@ export async function requestHidDevice(filters: readonly HidDeviceFilter[]): Pro
   return device;
 }
 
-/**
- * Devices the user already granted access to. Returns an empty array when
- * WebHID is unavailable; enumeration failures are surfaced as
- * {@link TransportError}.
- */
+/** Devices already granted; empty when WebHID is unavailable, enumeration failures throw. */
 export async function getGrantedHidDevices(): Promise<HidDeviceLike[]> {
   const hid = getHidApi();
   if (!hid) return [];
@@ -247,9 +211,7 @@ function isUserCancellation(error: unknown): boolean {
 }
 
 function sameDevice(a: HidDeviceLike, b: HidDeviceLike): boolean {
-  // A composite device exposes several HID interfaces that share vendorId /
-  // productId, so identity alone is not enough and USB ids alone are too coarse:
-  // compare the collection signature as well.
+  // Several interfaces share vendorId/productId, so compare the collection signature too.
   return a === b || interfaceSignature(a) === interfaceSignature(b);
 }
 
@@ -282,8 +244,7 @@ export function outputReportBytes(
 ): number | null {
   const report = collection?.outputReports?.[0];
   if (!report) return null;
-  // Chromium currently exposes reportId only on granted devices, so treat a
-  // missing/zero count as "unknown" instead of computing NaN.
+  // Chromium only exposes reportId on granted devices; a missing count means "unknown", not NaN.
   if (!Number.isFinite(report.reportCount) || report.reportCount <= 0) return null;
   const bits = report.reportCount * (report.reportSize ?? 8);
   return Math.ceil(bits / 8);
@@ -350,14 +311,8 @@ export interface HidInterfaceCandidate {
 }
 
 /**
- * Rank the interfaces returned by the chooser for one product.
- *
- * The original driver only accepted a device with exactly one collection whose
- * `usage` is the product usage and whose `usagePage` is in the product's list;
- * a composite keyboard exposes several collections, and sending a 64-byte
- * report to the wrong one fails with a `TransportError`. This ranking keeps the
- * driver's criteria as the strongest signal and additionally prefers the
- * collection that declares a 64-byte output report.
+ * Rank the chooser's interfaces for one product: the driver's single-collection usage/usagePage
+ * criteria are the strongest signal, and a declared 64-byte output report breaks ties.
  */
 export function rankHidInterfaces(
   devices: readonly HidDeviceLike[],
@@ -409,10 +364,8 @@ export function rankHidInterfaces(
 }
 
 /**
- * Show the WebHID device chooser and return every granted top-level collection.
- *
- * A composite device yields one `HIDDevice` per top-level collection, so the
- * caller must pick the right interface (see {@link rankHidInterfaces}).
+ * Show the chooser and return every granted top-level collection; a composite device yields one
+ * `HIDDevice` per collection, so pick via {@link rankHidInterfaces}.
  */
 export async function requestHidDevices(
   filters: readonly HidDeviceFilter[],

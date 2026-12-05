@@ -1,18 +1,12 @@
 /**
- * Tampermonkey globals available under `@sandbox JavaScript` with grants.
- *
- * Declared ambient so the bundle can reference them with plain identifiers.
- * Every use MUST be guarded with a `typeof … !== 'undefined'` check: the same
- * sources also run under plain Node (unit tests) and in the page main world
- * (simulator without Tampermonkey), where none of these bindings exist and a
- * bare reference would throw.
+ * Tampermonkey globals under `@sandbox JavaScript`. Ambient only: every use MUST
+ * be guarded with `typeof … !== 'undefined'`, because the same sources also run
+ * under plain Node and in the page main world where these bindings are absent.
  */
 
 /**
- * The HOST page's real window. The tap patches must land here (page realm);
- * the sandbox's own `window`/`globalThis` is a separate realm whose
- * `HIDDevice`/`SerialPort`/`navigator` bindings are not the ones the driver
- * page uses.
+ * The HOST page's real window; the sandbox's own `window`/`HIDDevice` are a
+ * separate realm, so patches there would not affect the page.
  */
 declare const unsafeWindow: Record<string, unknown> | undefined;
 

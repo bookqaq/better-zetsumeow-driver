@@ -1,10 +1,6 @@
 /**
- * Driver-build fingerprinting and product-table validation.
- *
- * The official driver ships as built page resources: every rebuild changes
- * the content hashes in its entry, HID and screen chunks. Comparing those hashes
- * (or their bytes) is the cheapest reliable way to notice a driver update
- * before a single device command is sent.
+ * Driver-build fingerprinting: comparing the built page's asset hashes is the cheapest reliable way
+ * to notice a driver update before a single device command is sent.
  */
 
 import type { ProductInfo } from '../types.ts';
@@ -140,11 +136,8 @@ function findScreenUrl(doc: Document): string | null {
 }
 
 /**
- * Hash the driver's entry and protocol resources.
- *
- * Missing URLs are not failures: `@require` users may strip `modulepreload`
- * links, and the lazy `screen-*` chunk only exists after the screen tab is
- * opened. `checked` says whether at least one protocol resource was compared.
+ * Hash the driver's entry and protocol resources; missing URLs are not failures (stripped preload
+ * links, lazy `screen-*` chunk). `checked` says whether at least one was compared.
  */
 export async function fingerprintDriverAssets(
   doc: Document | null,

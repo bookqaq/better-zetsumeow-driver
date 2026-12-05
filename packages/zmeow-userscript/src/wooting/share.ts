@@ -1,10 +1,6 @@
 /**
- * Fetch a Wootility share profile from the official public endpoint.
- *
- * The rest of the Wooting pipeline (`parseWootingShare` /
- * `convertWootingProfile` / `wootingProfileToConfig`) is offline; this module is
- * the only place that performs network I/O, and the caller can inject a custom
- * `fetch` (tests use a stub, so the suite never touches the network).
+ * Fetch a Wootility share profile from the official endpoint. The only module
+ * that performs network I/O; the caller can inject `fetch` (tests stub it).
  */
 
 import { TransportError, ValidationError } from '@bookqaq/zmeow-sdk';
@@ -21,19 +17,13 @@ export interface FetchWootingShareOptions {
 }
 
 /**
- * GET `<endpoint>?code=<share code>` and parse the response body.
+ * GET `<endpoint>?code=<code>` and parse the response body. The fixed
+ * `origin: https://wootility.io` mirrors the official request: browsers treat
+ * `Origin` as forbidden (fetch silently drops it), which is harmless, and
+ * non-browser hosts then match the official request.
  *
- * The fixed `origin: https://wootility.io` header mirrors the official
- * Wootility request. Note that `Origin` is a forbidden header name in
- * browsers: `fetch` silently ignores it and sends the page's own origin
- * instead. Keeping it is harmless in the browser and makes Node scripts /
- * non-browser hosts match the official request; the server was observed
- * returning 200 even without any `origin` header.
- *
- * Errors:
- * - empty share code or an HTTP 4xx response -> `ValidationError`
- * - network failure (TypeError / CORS / abort) or HTTP 5xx -> `TransportError`
- * - a 200 body that does not parse -> `ValidationError` (from the parser)
+ * Errors: empty code/4xx → `ValidationError`; network/5xx → `TransportError`;
+ * an unparseable 200 → `ValidationError`.
  */
 export async function fetchWootingShare(
   code: string,
@@ -66,9 +56,8 @@ export async function fetchWootingShare(
   if (!response.ok) {
     const detail = serverDetail(await response.text().catch(() => ''));
     const message = `Wooting share request failed with HTTP ${response.status}: ${detail}`;
-    // The public share endpoint rate-limits bursts (about 40 requests / 10 s).
-    // Treat 429 like a transport failure so the panel does not tell the user
-    // their share code is invalid.
+    // The endpoint rate-limits bursts (~40 req / 10 s): 429 is a transport
+    // failure, not an invalid share code.
     if (response.status === 429 || response.status >= 500) {
       throw new TransportError(message);
     }
@@ -89,7 +78,6 @@ function serverDetail(body: string): string {
       if (typeof message === 'string' && message.length > 0) return message;
     }
   } catch {
-    // not JSON — fall through to the raw body
   }
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }

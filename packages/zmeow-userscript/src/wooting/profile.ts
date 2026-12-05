@@ -1,11 +1,6 @@
 /**
- * Parser for Wootility share responses.
- *
- * The assets in `assets/wooting-share/` are raw response bodies shaped as
- * `{ "data": { ...profile... } }`. The parser also tolerates legacy `curl`
- * dumps, but no fixture stores request headers. This module deliberately
- * performs no network I/O: pass the response body (or the parsed object) to
- * {@link parseWootingShare}.
+ * Parser for Wootility share responses (`{ "data": ... }`, plus legacy curl
+ * dumps). No network I/O: pass the body or the parsed object.
  */
 
 import { UnsupportedError, ValidationError } from '@bookqaq/zmeow-sdk';
@@ -23,9 +18,8 @@ import type {
 /** Highest Wootility profile schema this extension understands (2026-11). */
 export const WOOTING_PROFILE_VERSION_MAX = 15;
 /**
- * Oldest schema whose share fields are imported without speculative migration.
- * v9 moved the analog scale / remap storage; older profiles are imported
- * best-effort with a warning instead of silently guessing.
+ * Oldest schema imported without speculative migration: v9 moved the analog
+ * scale / remap storage; older profiles import best-effort with a warning.
  */
 export const WOOTING_PROFILE_VERSION_MIN_FULL = 9;
 
@@ -56,7 +50,6 @@ export function extractWootingJson(input: string): unknown {
     try {
       return JSON.parse(candidate);
     } catch {
-      // try the next shape
     }
   }
   throw new ValidationError('The Wooting profile response does not contain valid JSON');
@@ -65,10 +58,8 @@ export function extractWootingJson(input: string): unknown {
 /** Parse and validate a Wooting share response. */
 export function parseWootingShare(input: string | unknown): WootingProfile {
   let value = typeof input === 'string' ? extractWootingJson(input) : input;
-  // The share endpoint normally returns `{data: {...}}`, but it can also wrap
-  // the profile in a one-element array (`{data: [profile]}`) — Wootility's own
-  // import component accepts that shape. Keep the parser tolerant, but never
-  // silently pick one of several profiles.
+  // The endpoint may wrap the profile in a one-element array; keep that
+  // tolerant but never silently pick one of several profiles.
   if (Array.isArray(value)) value = singleProfile(value, 'response');
   if (!isRecord(value)) throw new ValidationError('The Wooting profile must be a JSON object');
 
@@ -155,9 +146,8 @@ export function summarizeWootingProfile(profile: WootingProfile): WootingProfile
 }
 
 /**
- * Supported device ids. The product requirement is explicit: Wooting One,
- * the Wooting Two series (Two / Two HE / Two HE ARM) and UwU are deliberately
- * excluded, and no partial (overlapping-key) migration is performed for them.
+ * Supported device ids. Wooting One, the Two series and UwU are deliberately
+ * excluded, with no partial (overlapping-key) migration.
  */
 const SUPPORTED_DEVICES_TEXT = '4/5/9/11 (60HE family), 10/12 (80HE family)';
 const EXCLUDED_DEVICES_TEXT =
@@ -221,8 +211,7 @@ function validateCustomActuationEntry(
   if (!isRecord(index) || !isInteger(index['rowNr']) || !isInteger(index['colNr'])) {
     throw new ValidationError(`${path}.index must contain rowNr/colNr`);
   }
-  // v14 share profiles store actuation in millimetres (0.7, 1, 2), so this
-  // value is deliberately not restricted to integers. Remap entries still are.
+  // v14 stores millimetres (0.7, 1, 2), so this value is not integer-restricted.
   if (typeof value['value'] !== 'number' || !Number.isFinite(value['value'])) {
     throw new ValidationError(`${path}.value must be a finite number`);
   }

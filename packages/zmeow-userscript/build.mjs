@@ -1,31 +1,9 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency bundler for the zetsumeow Tampermonkey userscript.
- *
- * It uses only Node built-ins plus the TypeScript compiler that is already
- * installed in this workspace, transpiles every reachable module to CommonJS
- * and wraps the whole graph in one IIFE with a tiny module registry.
- *
- * Usage:
- *   node build.mjs                          # builds debug AND release artifacts
- *   node build.mjs --mode=debug             # only dist/better-zmeow-driver.user.js
- *   node build.mjs --mode=release           # only dist/better-zmeow-driver.release.user.js
- *   node build.mjs --outdir /tmp/zmeow-build
- *   node build.mjs --entry src/main.ts --root . --outdir dist   # custom entry
- *
- * Build modes:
- *   - debug (default): two-step backup/restore, connect buttons visible.
- *   - release: one-step backup (auto download), restore via a pick+confirm
- *     dialog, connect buttons compiled out. The mode is a compile-time flag:
- *     `build.mjs` rewrites every `__ZMEOW_RELEASE__` reference to a literal and
- *     folds the dead branches, so neither artifact contains the other mode's
- *     code (see createModeFoldTransformer below).
- *
- * Resolution rules:
- *   - relative imports: `./x.ts`, `./x.js` (maps to `x.ts`), `./x`, `./x/index.ts`
- *   - package alias:    `@bookqaq/zmeow-sdk` -> packages/zmeow-sdk/src/index.ts
- *   - subpath alias:    `@bookqaq/zmeow-sdk/foo` -> packages/zmeow-sdk/src/foo.ts
- * Bare third-party imports and circular imports are rejected with readable errors.
+ * Zero-dependency bundler: transpiles every reachable module to CommonJS with
+ * the workspace TypeScript compiler and wraps the graph in one IIFE.
+ * Resolution: relative imports; `@bookqaq/zmeow-sdk[/subpath]` → SDK src.
+ * Bare third-party and circular imports are rejected with readable errors.
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -47,7 +25,6 @@ const BUILD_MODES = ['debug', 'release'];
 const MODE_FLAG = '__ZMEOW_RELEASE__';
 const FALLBACK_VERSION = '0.1.0';
 
-/** Artifact filenames for one build mode. */
 function artifactNames(mode) {
   const suffix = mode === 'release' ? '.release' : '';
   return {
@@ -90,8 +67,7 @@ async function main() {
   const modules = buildModuleGraph(entry);
   const entryId = toModuleId(entry);
   const sdkId = toModuleId(SDK_ENTRY);
-  // No explicit --mode: build both artifacts so `pnpm check` / tests always see
-  // a fresh release bundle next to the debug one.
+  // No --mode: build both so pnpm check / tests always see fresh artifacts.
   const modes = options.mode === null ? [...BUILD_MODES] : [options.mode];
 
   await mkdir(outdir, { recursive: true });
@@ -134,9 +110,7 @@ async function run() {
 
 void run();
 
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
+// --- CLI ---
 
 function parseArgs(argv) {
   const options = {
@@ -240,22 +214,13 @@ function printUsage() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// TypeScript compiler
-// ---------------------------------------------------------------------------
+// --- TypeScript compiler ---
 
 /**
- * Compile-time mode folding for `__ZMEOW_RELEASE__` (see src/build-mode.d.ts).
- *
- * The visitor runs bottom-up: the flag identifier is replaced with the literal
- * for the requested mode, then `if (<literal>) … else …` statements and
- * `<literal> ? a : b` expressions collapse to the taken branch and `!` over a
- * literal inverts. Untaken branches — including their template literals and
- * comments — never reach the emitter, so neither artifact contains the other
- * mode's code. Only constructs that are safe to fold syntactically are
- * handled; the sources keep the flag in whole-condition `if`s and ternaries.
- *
- * @param {string} mode "debug" | "release"
+ * Compile-time mode folding for `__ZMEOW_RELEASE__`: the flag becomes a
+ * literal, then whole-condition `if`s and ternaries collapse to the taken
+ * branch (untaken branches, incl. their template literals, never reach the
+ * emitter). Sources must keep the flag in whole conditions/ternaries.
  */
 function createModeFoldTransformer(mode) {
   const release = mode === 'release';
@@ -333,9 +298,7 @@ function loadTypeScript() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Module graph
-// ---------------------------------------------------------------------------
+// --- Module graph ---
 
 function buildModuleGraph(entry) {
   const modules = new Map();
@@ -439,9 +402,7 @@ function resolveFile(candidate) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Bundle generation
-// ---------------------------------------------------------------------------
+// --- Bundle generation ---
 
 function assembleBundle(modules, entryId, sdkId, mode) {
   const registry = [];
@@ -594,24 +555,14 @@ function stripSourceMapComments(code) {
     .replace(/\/\*[#@]\s*sourceMappingURL=[\s\S]*?\*\//g, '');
 }
 
-// ---------------------------------------------------------------------------
-// Tampermonkey metadata
-// ---------------------------------------------------------------------------
+// --- Tampermonkey metadata ---
 
 /**
- * Metadata for the merged driver tap.
- *
- * The script runs in Tampermonkey's granted sandbox (`@sandbox JavaScript`):
- * the GM grants power the Wootility share fetch (`@connect api.wooting.io` —
- * the API only echoes `access-control-allow-origin` for
- * `origin: https://wootility.io`, so a plain page fetch is CORS-blocked), and
- * `unsafeWindow` hands the tap the HOST page's realm so every
- * `HIDDevice.prototype` / `SerialPort.prototype` patch lands where the driver
- * page sees it (SDK `environment` injection — see `resolvePageEnvironment`).
- *
- * `localhost` and `127.0.0.1` are developer-only conveniences for the debug
- * build; release artifacts intentionally match only the production driver
- * origin.
+ * Tampermonkey metadata. The script runs in TM's granted sandbox: the GM grants
+ * power the Wootility fetch (`@connect api.wooting.io`; the API only echoes
+ * ACAO for `origin: https://wootility.io`, so a page fetch is CORS-blocked) and
+ * `unsafeWindow` anchors the tap to the host page realm. `localhost` matches
+ * are debug-only; release targets the production origin.
  */
 function buildHeader(mode, updateBaseUrl = null) {
   return [
@@ -660,9 +611,7 @@ function readVersion() {
   return FALLBACK_VERSION;
 }
 
-// ---------------------------------------------------------------------------
-// Filesystem / output helpers
-// ---------------------------------------------------------------------------
+// --- Filesystem / output helpers ---
 
 function isFile(file) {
   try {

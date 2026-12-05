@@ -210,9 +210,7 @@ test('decode: cmd 43 SOCD and cmd 45 RS', () => {
 });
 
 test('decode: feature replies use fixed offsets even when [1] is declared short', () => {
-  // 2026-11-08 real device: cmd 45 replies declared fewer bytes than they
-  // actually wrote, so the clamping decoder returned null and backups
-  // captured the RS kind without any of its parameters.
+  // 2026-11-08 real device: cmd 45 declared fewer bytes than it wrote; clamping returned null.
   const rs = buildFrame(HidCommand.Rs, [0x00, 29, 43, 1, 10]);
   rs[1] = 3;
   assert.deepEqual(decodeFeature(rs), {
@@ -327,8 +325,7 @@ test('decode: cmd 41 bulk travel configuration', () => {
     [...config.keys()],
     [0x0e, 0x10],
   );
-  // Normal (type 1) keys carry no rapid-trigger data: the bundle skips
-  // travelUp/travelDown entirely, so release collapses to the actuation point.
+  // Type-1 keys carry no rapid-trigger data, so release collapses to the actuation point.
   assert.deepEqual(config.get(0x0e), {
     hardCode: 0x0e,
     pressMm: 1.2,

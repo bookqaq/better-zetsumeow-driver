@@ -1,25 +1,14 @@
 /*
- * Dependency-free fake official-driver page for the Better ZetsuMeow Driver simulator.
- *
- * This file is loaded BEFORE dist/better-zmeow-driver.user.js. It:
- *   1. fakes the WebHID / Web Serial objects the official driver talks to by
- *      replacing HIDDevice.prototype / SerialPort.prototype methods and the
- *      navigator.hid / navigator.serial objects;
- *   2. publishes the official driver's global `window.data` shape;
- *   3. runs a scripted HID flow (cmd 1 + cmd 2/19) and a serial flow (cmd 112),
- *      then exercises the userscript's active-connection entry points;
- *   4. mirrors the observed state into window.__ZMEOW_SIMULATOR__ and the visible
- *      <pre id="results"> element.
- *
- * No imports, no build step, no external dependencies. Chromium only: it needs
- * the real HIDDevice / SerialPort globals as the base for the fake prototypes.
+ * Dependency-free fake official-driver page for the Better ZetsuMeow Driver
+ * simulator. Loaded BEFORE dist/better-zmeow-driver.user.js; it fakes WebHID /
+ * Web Serial, publishes `window.data`, runs HID (cmd 1, cmd 2/19) and serial
+ * (cmd 112) flows, then mirrors state into window.__ZMEOW_SIMULATOR__.
+ * Chromium only: needs the real HIDDevice / SerialPort globals as fake bases.
  */
 (function () {
   'use strict';
 
-  // ---------------------------------------------------------------------------
-  // Product / protocol constants (kept in sync with the generated SDK product).
-  // ---------------------------------------------------------------------------
+  // ---- product / protocol constants (kept in sync with the generated SDK product) ----
 
   var PRODUCT = {
     id: 10011,
@@ -53,15 +42,12 @@
   var SERIAL_HEAD = 0xab;
   var SERIAL_HEADER_SIZE = 7;
 
-  // Own-property keys used to keep fake state off the (brand-checked) real
-  // WebIDL instances. The fake instances are Object.create(HIDDevice.prototype)
-  // and Object.create(SerialPort.prototype), so prototype patches apply.
+  // Fake state lives under own keys: real WebIDL accessors brand-check the
+  // receiver, and prototype patches only reach Object.create() instances.
   var HID_STATE_KEY = '__zmeowFakeHidState';
   var SERIAL_STATE_KEY = '__zmeowFakeSerialState';
 
-  // ---------------------------------------------------------------------------
-  // Simulator result object (the deliverable contract).
-  // ---------------------------------------------------------------------------
+  // ---- simulator result object (the deliverable contract) ----
 
   var results = {
     // Contract fields.
@@ -109,9 +95,7 @@
     results.steps.push(step);
   }
 
-  // ---------------------------------------------------------------------------
-  // Small byte helpers (no SDK imports).
-  // ---------------------------------------------------------------------------
+  // ---- small byte helpers (no SDK imports) ----
 
   function copyBytes(value) {
     if (value instanceof Uint8Array) return value.slice();
@@ -165,21 +149,13 @@
     return buildHidFrame(1, payload);
   }
 
-  // ---------------------------------------------------------------------------
-  // Fake keyboard protocol state.
-  //
-  // A minimal but faithful stand-in for the Zetsu63 firmware: it keeps the same
-  // on-device tables the SDK reads and writes (remap layers, key colours,
-  // travel, features, light, misc) and replies with the frame shapes documented
-  // in docs/PROTOCOL.md §4 / §9.3 — multi-frame reads, shortened declared
-  // length bytes (cmd 2 L=2, cmd 19 L=8), values at absolute frame offsets.
-  // Writes are accepted silently (no ack frame), matching how the SDK treats
-  // them as fire-and-forget and verifies by reading back.
-  //
-  // Base table: compact65 [hardCode, hidCode, hidCodeFn1] (0 = unassigned),
-  // extracted from packages/zmeow-sdk/src/generated/product-zetsu63.ts. Every
-  // key ships with the generated defaults: 2 mm travel, 0.2 mm dead zone.
-  // ---------------------------------------------------------------------------
+  // ---- fake keyboard protocol state ----
+  // Minimal but faithful Zetsu63 firmware stand-in: same tables the SDK reads and
+  // writes, frame shapes per docs/PROTOCOL.md §4 / §9.3 (multi-frame reads,
+  // shortened declared lengths cmd 2 L=2 / cmd 19 L=8, values at absolute offsets),
+  // and silent writes verified by reading back.
+  // FAKE_KEYS: compact65 [hardCode, hidCode, hidCodeFn1] (0 = unassigned) from
+  // packages/zmeow-sdk/src/generated/product-zetsu63.ts; defaults 2 mm / 0.2 mm.
 
   var FAKE_KEYS = [
     [13,53,0], [14,30,0], [15,31,0], [16,32,0], [17,33,0],
@@ -270,14 +246,8 @@
     return [(micro >>> 8) & 0xff, micro & 0xff];
   }
 
-  /**
-   * Build a 64-byte input report with an explicit declared length byte.
-   *
-   * The real firmware reports shorter `[1]` values than the fields it writes
-   * (cmd 2 declares 2 with the value at frame byte 6, cmd 19 declares 8 with
-   * `colorful` at frame byte 12); decoders read absolute offsets, so the
-   * checksum uses the declared length like `buildHidFrame` does.
-   */
+  /** Build a 64-byte input report with an explicit declared length: the firmware
+   * declares a shorter `[1]` than its fields, so the checksum uses that length. */
   function buildFakeFrame(command, declaredLength, fill) {
     var bytes = new Uint8Array(HID_REPORT_SIZE);
     bytes[0] = HID_HEAD;
@@ -440,15 +410,10 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Fake prototype descriptors.
-  //
-  // Chromium exposes HIDDevice.prototype.sendReport/open/close and
-  // SerialPort.prototype.readable/writable/open/close as configurable, so
-  // replacing them is allowed. These replacements are installed BEFORE the
-  // userscript runs, which means the SDK tap captures them as its "originals"
-  // and wraps them like a real driver's calls.
-  // ---------------------------------------------------------------------------
+  // ---- fake prototype descriptors ----
+  // Chromium makes these HIDDevice/SerialPort prototype methods configurable, so
+  // they can be replaced. Installed BEFORE the userscript loads, so the SDK tap
+  // captures them as its "originals" and wraps them like a real driver's calls.
 
   var hidProto = window.HIDDevice && window.HIDDevice.prototype;
   var serialProto = window.SerialPort && window.SerialPort.prototype;
@@ -491,13 +456,10 @@
     return out;
   }
 
-  // Chromium does NOT own addEventListener/removeEventListener on
-  // HIDDevice.prototype; they are inherited from EventTarget.prototype. The SDK
-  // no longer requires own descriptors (it patches add/remove per device in
-  // HidTap.observe), so this is informational, not a failure. The simulator still
-  // installs fake own listener methods on the prototype because its fake devices
-  // are Object.create(HIDDevice.prototype) instances, not real EventTargets:
-  // the inherited EventTarget methods would brand-check and throw.
+  // addEventListener/removeEventListener are inherited from EventTarget.prototype,
+  // not own on HIDDevice.prototype: informational only, since the SDK patches them
+  // per device. Fake devices are Object.create(), so the inherited EventTarget
+  // methods would brand-check and throw — hence the fake own listeners below.
   if (hidProto && !Object.getOwnPropertyDescriptor(hidProto, 'addEventListener')) {
     results.sdkNotes.push(
       'HIDDevice.prototype inherits addEventListener/removeEventListener from ' +
@@ -526,9 +488,7 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // WebHID fakes.
-  // ---------------------------------------------------------------------------
+  // ---- WebHID fakes ----
 
   function hidState(device) {
     return device && device[HID_STATE_KEY] ? device[HID_STATE_KEY] : null;
@@ -641,8 +601,7 @@
         configurable: false,
         writable: false,
       },
-      // The real `opened`/`vendorId`/... accessors brand-check their receiver;
-      // fake instances shadow them with own data properties.
+      // Shadow the brand-checked accessors with own data properties.
       opened: { value: false, enumerable: true, configurable: true, writable: true },
       [HID_STATE_KEY]: { value: state, enumerable: false, configurable: false, writable: false },
     });
@@ -653,13 +612,8 @@
     return device;
   }
 
-  /**
-   * Fake firmware command dispatcher.
-   *
-   * Reads reply with the same frame shapes as the real device (multi-frame for
-   * cmd 20/35/41/47); writes update the fake tables and stay silent — the SDK
-   * never waits for a write ack and verifies by reading back instead.
-   */
+  /** Fake firmware dispatcher: reads reply with the real frame shapes (multi-frame
+   * for cmd 20/35/41/47), writes update tables silently (verified by reading back). */
   function handleFakeHidSend(device, request) {
     var command = request[2] || 0;
     var replies = [];
@@ -682,9 +636,8 @@
       if ((request[4] || 0) === 0) replies = buildFeatureReplies();
       else if ((request[4] || 0) === 1) delete keyboardState.features[request[5] || 0];
     } else if (command >= 36 && command <= 45) {
-      // Feature families (36/37/38/39/40/43/45) are never queried by the SDK
-      // against this fake: every key reports feature "none". Warn in case the
-      // caller restores a backup that carries advanced-key features.
+      // Feature families (36..45) are never queried here (every key reports none);
+      // warn in case a restored backup carries advanced-key features.
       console.warn('[simulator] fake keyboard has no feature-family support (cmd ' + command + ')');
     }
 
@@ -754,10 +707,8 @@
     results.fakeKeyboard.remapWrites += 1;
   }
 
-  /**
-   * `cmd 20` write `[1, total, (hardCode, r, g, b, gray) * n]` → update colours.
-   * Entries start at frame byte 6; a zero hardCode is an empty slot.
-   */
+  /** `cmd 20` write `[1, total, (hardCode, r, g, b, gray) * n]` → update colours;
+   * entries start at byte 6, a zero hardCode is an empty slot. */
   function writeFakeKeyColors(request) {
     var end = Math.min(4 + (request[1] & 0xff), request.length);
     for (var base = 6; base + 4 < end; base += 5) {
@@ -773,10 +724,8 @@
     results.fakeKeyboard.colorWrites += 1;
   }
 
-  /**
-   * `cmd 41` write `[1, total, (hardCode, type, 6 × mm 2B) * n]` → upsert rows.
-   * Millimetre values are big-endian micrometres, matching the read layout.
-   */
+  /** `cmd 41` write `[1, total, (hardCode, type, 6 × mm 2B) * n]` → upsert rows;
+   * millimetres are big-endian micrometres, matching the read layout. */
   function writeFakeTravel(request) {
     var end = Math.min(4 + (request[1] & 0xff), request.length);
     for (var base = 6; base + 13 < end; base += 14) {
@@ -800,14 +749,9 @@
     results.fakeKeyboard.travelWrites += 1;
   }
 
-  /**
-   * Dispatch one input report through the properties the page registered.
-   *
-   * The tap's own `inputreport` listener (registered by HidTap.observe) and the
-   * page's oninputreport wrapper are both stored on the fake device. Passing the
-   * same event object to both lets the tap's processedEvents WeakSet de-dupe the
-   * report, so tap counters increment once while the page handler still runs.
-   */
+  /** Dispatch one input report to the tap's `inputreport` listener and the page's
+   * oninputreport wrapper; the same event object lets the tap's processedEvents
+   * WeakSet de-dupe it, so tap counters increment once while the page still runs. */
   function emitHidInput(device, bytes) {
     var state = hidState(device);
     if (!state) throw new TypeError('emitHidInput() requires a fake HID device');
@@ -842,9 +786,7 @@
     removeEventListener: function () {},
   };
 
-  // ---------------------------------------------------------------------------
-  // Web Serial fakes.
-  // ---------------------------------------------------------------------------
+  // ---- Web Serial fakes ----
 
   function serialState(port) {
     return port && port[SERIAL_STATE_KEY] ? port[SERIAL_STATE_KEY] : null;
@@ -996,11 +938,9 @@
     removeEventListener: function () {},
   };
 
-  // ---------------------------------------------------------------------------
-  // Replace navigator.hid / navigator.serial (before the userscript loads).
-  // Preference: an own property on the navigator instance; fall back to the
-  // Navigator.prototype getter. Both are configurable in Chromium.
-  // ---------------------------------------------------------------------------
+  // ---- replace navigator.hid / navigator.serial (before the userscript loads) ----
+  // Prefer an own property on the navigator instance, else the configurable
+  // Navigator.prototype getter.
 
   function installNavigatorValue(name, value) {
     try {
@@ -1041,9 +981,7 @@
     results.errors.push('environment: could not replace navigator.serial');
   }
 
-  // ---------------------------------------------------------------------------
-  // Official-driver global state (window.data).
-  // ---------------------------------------------------------------------------
+  // ---- official-driver global state (window.data) ----
 
   var driverData = {
     keys_product_list: [PRODUCT_RECORD],
@@ -1061,9 +999,7 @@
     window.data = driverData;
   }
 
-  // ---------------------------------------------------------------------------
-  // Rendering / result syncing.
-  // ---------------------------------------------------------------------------
+  // ---- rendering / result syncing ----
 
   function getTap() {
     var guard = window.__ZMEOW_TAP__;
@@ -1126,9 +1062,8 @@
       root &&
       shadow &&
       panel &&
-      // ?variant=release loads the release bundle, which compiles the connect
-      // buttons out and restores through the dialog; its panel is proven by the
-      // dialog actions instead.
+      // ?variant=release compiles the connect buttons out and restores through the
+      // dialog; its panel is proven by the dialog actions instead.
       (/[?&]variant=release/.test(location.search)
         ? buttons.indexOf('backup') !== -1 &&
           buttons.indexOf('restore') !== -1 &&
@@ -1159,9 +1094,7 @@
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // HID flow: official-driver-like requestDevice -> open -> window.data -> input.
-  // ---------------------------------------------------------------------------
+  // ---- HID flow: requestDevice -> open -> window.data -> input ----
 
   async function runHidFlow() {
     if (!hidProto) throw new Error('HID unavailable: HIDDevice.prototype is missing');
@@ -1216,9 +1149,7 @@
     note('hid: tap saw out=' + frames.hidOut + ' in=' + frames.hidIn);
   }
 
-  // ---------------------------------------------------------------------------
-  // Serial flow: requestPort -> open -> write cmd 112 -> read ACK.
-  // ---------------------------------------------------------------------------
+  // ---- serial flow: requestPort -> open -> write cmd 112 -> read ACK ----
 
   async function runSerialFlow() {
     if (!serialProto) throw new Error('Serial unavailable: SerialPort.prototype is missing');
@@ -1259,8 +1190,7 @@
     await writer.write(prepareFrame);
     writer.releaseLock();
 
-    // Give the tap's wrapped reader a chance to be the active reader before the
-    // fake device pushes the ACK.
+    // Let the tap's wrapped reader become the active reader before the ACK is pushed.
     await delay(10);
     note('serial: device pushes cmd 112 ACK');
     port.devicePush(ackFrame);
@@ -1283,9 +1213,7 @@
     note('serial: tap saw out=' + frames.serialOut + ' in=' + frames.serialIn);
   }
 
-  // ---------------------------------------------------------------------------
-  // Active-connection entry points.
-  // ---------------------------------------------------------------------------
+  // ---- active-connection entry points ----
 
   async function runActiveEntryPoints(tap) {
     var present = {
@@ -1322,9 +1250,7 @@
     results.active.disconnect = true;
   }
 
-  // ---------------------------------------------------------------------------
-  // Simulator main loop.
-  // ---------------------------------------------------------------------------
+  // ---- simulator main loop ----
 
   async function main() {
     note('fake page loaded');

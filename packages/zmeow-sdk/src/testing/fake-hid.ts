@@ -1,9 +1,4 @@
-/**
- * WebHID test doubles.
- *
- * `FakeHidDevice` implements {@link HidDeviceLike} with in-memory event
- * dispatch, so transport tests and consumer tests can run under plain Node.
- */
+/** WebHID test doubles: `FakeHidDevice`/`FakeHid` with in-memory event dispatch for Node tests. */
 
 import type {
   HidCollectionInfo,
@@ -44,10 +39,7 @@ export interface FakeHidRequest {
 export interface FakeHidOptions {
   /** Devices returned by `getDevices()`. */
   readonly devices?: Iterable<FakeHidDevice>;
-  /**
-   * Devices returned by `requestDevice()`. Defaults to `devices`; pass `[]` to
-   * simulate a cancelled chooser.
-   */
+  /** Devices returned by `requestDevice()`; defaults to `devices`, `[]` simulates cancellation. */
   readonly requestDevices?: readonly FakeHidDevice[];
   /** When set, `requestDevice()` rejects with this value (e.g. a DOMException). */
   readonly requestError?: unknown;
@@ -55,13 +47,7 @@ export interface FakeHidOptions {
   readonly getDevicesError?: unknown;
 }
 
-/**
- * Minimal `HIDDevice` stand-in.
- *
- * `open()`/`close()` are idempotent and count their invocations; `sendReport()`
- * stores a copy of every report. Errors configured through the constructor (or
- * assigned later) take precedence over the normal behaviour.
- */
+/** Minimal `HIDDevice` stand-in: idempotent open/close, every report copied, configured errors win. */
 export class FakeHidDevice implements HidDeviceLike {
   readonly vendorId: number;
   readonly productId: number;
@@ -177,13 +163,7 @@ export class FakeHidDevice implements HidDeviceLike {
   }
 }
 
-/**
- * Minimal `navigator.hid` stand-in.
- *
- * `devices` is the enumeration result; `requestDevices` is what the chooser
- * "returns" (defaults to `devices`; empty simulates cancellation). Both call
- * sites and their arguments are recorded.
- */
+/** Minimal `navigator.hid` stand-in: records every call and argument; empty chooser result = cancel. */
 export class FakeHid implements HidLike {
   readonly devices: FakeHidDevice[];
   requestDevices: readonly FakeHidDevice[];

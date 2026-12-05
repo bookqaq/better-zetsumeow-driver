@@ -1,11 +1,4 @@
-/**
- * JSON backup / restore of the keyboard's current settings.
- *
- * The backup is a plain document (see {@link KeyboardConfig}) that contains the
- * remap table of every Fn layer, the light state, per-key colours, travel
- * configuration, advanced-key features and the misc settings that the firmware
- * exposes. Restoring is diff-based: only values that differ are written.
- */
+/** JSON backup/restore of the keyboard's settings; restoring is diff-based (only differing values are written). */
 
 import {
   UnknownLayoutError,
@@ -43,11 +36,7 @@ import type {
 } from './types.ts';
 
 const DEFAULT_LAYERS: readonly (0 | 1 | 2)[] = [0, 1, 2];
-/**
- * Feature-read pacing: after the feature list, read one family at a time with
- * 10 ms between families and 55 ms between keys. Leave a short quiet window
- * after the travel read; 250 ms is a conservative choice for the backup path.
- */
+/** Feature-read pacing: 55 ms between keys and a conservative 250 ms quiet window before the list read. */
 const FEATURE_LIST_READ_SETTLE_MS = 250;
 const FEATURE_ONE_READ_GAP_MS = 55;
 const FEATURE_KINDS: ReadonlySet<string> = new Set([
@@ -77,9 +66,7 @@ export async function captureKeyboardConfig(
   const layers = normalizeLayers(options.layers ?? DEFAULT_LAYERS);
   const warnings: string[] = [];
 
-  // One layer failing (an unsupported layer the firmware never answers, a
-  // transient timeout on a shared handle) must not kill the whole backup: skip
-  // it with a warning and restore leaves that layer untouched.
+  // One failing layer must not kill the backup: warn and skip, restore leaves that layer untouched.
   const remap: Record<number, Record<number, number>> = {};
   for (const layer of layers) {
     try {
@@ -101,10 +88,7 @@ export async function captureKeyboardConfig(
   const travel: Record<number, TravelEntry> = {};
   for (const [hardCode, entry] of travelMap) travel[hardCode] = entry;
 
-  // A `cmd 47` read can time out on a busy shared handle even with the retry.
-  // Like a failed remap layer, capture tolerates the failure: the warning is
-  // recorded and `featuresRead: false` tells restore to leave the device's
-  // features untouched instead of clearing them with an empty list.
+  // A timed-out `cmd 47` read is tolerated: `featuresRead: false` tells restore to leave features alone.
   let featureKinds: Map<number, FeatureKind> | null = null;
   await delay(FEATURE_LIST_READ_SETTLE_MS);
   try {
@@ -182,13 +166,7 @@ export function stringifyKeyboardConfig(config: KeyboardConfig, space = 2): stri
   return JSON.stringify(stripSensitiveMetadata(config), null, space);
 }
 
-/**
- * Drop legacy device identifiers from an already parsed document.
- *
- * Older backups carried `boardId` / `serialNumber`. New captures omit them,
- * but parsing or re-serialising an old file must not leak them back out.
- * Firmware version is intentionally kept.
- */
+/** Drop legacy `boardId`/`serialNumber` from parsed documents; `firmwareVersion` is intentionally kept. */
 function stripSensitiveMetadata(config: KeyboardConfig): KeyboardConfig {
   const record = config as unknown as Record<string, unknown>;
   if (!('boardId' in record) && !('serialNumber' in record)) return config;
@@ -274,13 +252,7 @@ export function validateKeyboardConfig(input: unknown): asserts input is Keyboar
   }
 }
 
-/**
- * Restore a backup.
- *
- * Missing settings are left untouched when the corresponding `restore*` option
- * is false. Keys the active layout does not know about are skipped and reported
- * in `warnings` (important when restoring a 79-key file on a 65-key board).
- */
+/** Restore a backup; disabled `restore*` flags leave settings untouched, unknown keys become warnings. */
 export async function restoreKeyboardConfig(
   keyboard: ConfigKeyboard,
   backup: string | KeyboardConfig,
@@ -342,8 +314,7 @@ export async function restoreKeyboardConfig(
       layout: options.allowLayoutMismatch === true ? layout.mode : config.layout,
       layers: config.remap.layers,
     };
-    // The firmware silently drops `cmd 35` writes (docs/PROTOCOL.md 9.9), so
-    // verify the result and pace the writes like the official driver does.
+    // The firmware silently drops `cmd 35` writes (docs/PROTOCOL.md 9.9); verify and pace like the driver.
     const verifyRemap = options.verifyRemap ?? true;
     remap = await keyboard.restoreRemapSnapshot(snapshot, {
       layers,
@@ -375,12 +346,8 @@ export async function restoreKeyboardConfig(
       await keyboard.setTravelConfig(entries);
       travel = entries.length;
       if (options.verifyTravel ?? true) {
-        // cmd 41 chunks are silently dropped by the firmware (docs/PROTOCOL.md
-        // 9.10). The official driver paces the chunks and settles for
-        // `chunks * 10 + 100` ms but never reads back; the SDK applies the same
-        // settle inside `setTravelConfig`, then verifies like `verifyRemap`:
-        // read back, rewrite the dropped keys once, and report whatever still
-        // did not stick instead of failing the restore.
+        // cmd 41 chunks are silently dropped (docs/PROTOCOL.md 9.10): settle in `setTravelConfig`,
+        // then read back, rewrite once, and report what still did not stick instead of failing.
         const dropped = await findTravelMismatches(keyboard, entries, warnings);
         if (dropped.length > 0) {
           warnings.push(`Retrying travel settings for ${dropped.length} key(s) that did not stick`);
@@ -436,9 +403,7 @@ async function restoreFeatures(
     return { written: 0, cleared: 0, skipped: 0, warnings: [] };
   }
   if (config.featuresRead === false) {
-    // The backup never saw the device's feature list (a timed-out cmd 47 read
-    // at capture time). Restoring its empty list would CLEAR every device
-    // feature via `clearExtraFeatures`; leave them untouched instead.
+    // The capture never read the feature list; restoring an empty list would CLEAR every feature.
     warnings.push(
       'The backup could not read the feature list; the device features were left untouched.',
     );
@@ -451,20 +416,13 @@ async function restoreFeatures(
     wanted.set(feature.hardCode, feature);
   }
 
-  // Official pacing: 500 ms after a feature set, 500 ms after a standalone
-  // clear, and 1000 ms after a cmd 47 clear that precedes the replacement
-  // feature (MPT is 500 ms there; the SDK is conservative and uses 1000 ms for
-  // every family). The same 500 ms is used as a quiet window before every
-  // cmd 47 list read — the official driver never reads the list back
-  // immediately after writing.
+  // Official pacing: 500 ms after a set, 1000 ms after a clear (conservative), also used as the
+  // quiet window before every `cmd 47` list read.
   const setGapMs = options.featureGapMs ?? 500;
   const clearGapMs = options.featureClearGapMs ?? 1000;
   const gap = (ms: number): Promise<void> => (ms > 0 ? delay(ms) : Promise.resolve());
 
-  // A cmd 47 read can still time out on a busy shared handle despite the
-  // keyboard's own retry. Without the current list, clearing extras is unsafe
-  // (it would clear features we never saw), so degrade: leave the device
-  // features untouched instead of failing the whole restore.
+  // Without a readable current list, clearing extras is unsafe: degrade to leaving features untouched.
   await gap(setGapMs);
   let current: Map<number, FeatureKind>;
   try {
@@ -496,9 +454,7 @@ async function restoreFeatures(
       featureWarnings.push(`Skipped ${feature.kind} feature on unknown hardCode ${hardCode}`);
       continue;
     }
-    // Validate the backup entry before touching the device: a DKS or
-    // incomplete feature must never clear the device's existing feature just
-    // to fail on the write.
+    // Validate before touching the device: a bad entry must not clear an existing feature.
     const problem = featureRestoreProblem(feature);
     if (problem !== null) {
       if (options.onUnsupportedFeature === 'error') throw new UnsupportedFeatureError(problem);
@@ -508,9 +464,7 @@ async function restoreFeatures(
     }
     const activeKind = current.get(hardCode) ?? 'none';
     try {
-      // The official driver cancels the selected key's existing feature before
-      // every set, even when the kind is unchanged. Skipping the clear made
-      // overwrites unreliable; mirror the official clear + 1000 ms + set flow.
+      // The driver always clears the key's feature first; skipping that made overwrites unreliable.
       if (activeKind !== 'none') {
         await keyboard.clearFeature(hardCode);
         await gap(clearGapMs);
@@ -531,11 +485,8 @@ async function restoreFeatures(
     }
   }
 
-  // Read the feature list back and give every key one clear + rewrite round
-  // when the firmware did not adopt the assignment; still-wrong keys are
-  // reported as warnings instead of failing the whole restore. A verify read
-  // that times out (despite the retry) degrades to a warning too: the writes
-  // themselves already went out.
+  // Verify the list and give every key one clear + rewrite; still-wrong keys become warnings, not
+  // errors (the writes already went out).
   await gap(setGapMs);
   const pendingRewrite: KeyboardConfigFeature[] = [];
   let verifyList: Map<number, FeatureKind> | null = null;
@@ -593,12 +544,7 @@ async function restoreFeatures(
   };
 }
 
-/**
- * Validate a backup feature without touching the device.
- *
- * Used before a cmd 47 clear: an unsupported or incomplete backup entry must
- * be skipped while the device's existing feature stays intact.
- */
+/** Validate a backup feature before a `cmd 47` clear; an incomplete entry is skipped, not applied. */
 function featureRestoreProblem(feature: KeyboardConfigFeature): string | null {
   const key = feature.hardCode;
   switch (feature.kind) {
@@ -809,11 +755,8 @@ function validateMisc(value: unknown): void {
 }
 
 /**
- * Compare a cmd 41 read-back against the intended entry, normalising the
- * SDK's read semantics: the official driver (and this SDK) skip the RT fields
- * for normal (type 1) keys, so the decoded entry reports releaseMm = pressMm
- * and fastOutMm = 0 regardless of what bytes the firmware kept there
- * (docs/PROTOCOL.md 9.6). Values adopt the 0.01 mm grid.
+ * Compare a `cmd 41` read-back with the intended entry using the SDK read semantics: type-1 keys
+ * report `releaseMm = pressMm` and `fastOutMm = 0` regardless of stored bytes (docs/PROTOCOL.md 9.6).
  */
 function travelEntryMatches(read: TravelEntry, intended: TravelConfigEntry): boolean {
   const close = (a: number, b: number): boolean => Math.abs(a - b) <= 0.011;
@@ -833,10 +776,8 @@ function travelEntryMatches(read: TravelEntry, intended: TravelConfigEntry): boo
 }
 
 /**
- * Read the travel table back and return the entries whose values did not
- * stick. A verify read that still times out (despite the keyboard's own
- * retry) degrades to a warning with an empty result — the restore must not
- * die after its writes went out.
+ * Read the travel table back and return entries that did not stick; a still-timing-out verify read
+ * degrades to a warning instead of failing the restore.
  */
 async function findTravelMismatches(
   keyboard: ConfigKeyboard,

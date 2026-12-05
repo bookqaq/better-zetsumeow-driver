@@ -35,11 +35,9 @@ test('80HE profile round-trips as an extended79 backup document', () => {
   assert.equal(config.layout, 'extended79');
   assert.deepEqual(parseKeyboardConfig(stringifyKeyboardConfig(config)), config);
 
-  // The raw plan carries the full default table (A -> 4 on hardCode 42,
-  // Enter -> 40 on hardCode 53 — profile.test.ts asserts those values), but
-  // every one of the 78 entries is an identity entry. The firmware normalizes
-  // identity remaps away, so the backup drops them all and the restore leaves
-  // the base layer untouched (patch semantics).
+  // The raw plan carries the full default table (A -> 4 on hardCode 42, Enter
+  // -> 40 on 53), but all 78 entries are identity: the firmware normalizes them
+  // away, the backup drops them and restore keeps patch semantics.
   const plan = convertWootingProfile(readProfile('wootility_profile_80he_6b0ea656b67ceb3a5a8410227b2371991b65.txt'));
   assert.equal(plan.stats.remapKeys, 78);
   assert.equal(overrideCount(plan, 0), 0);
@@ -71,11 +69,9 @@ test('zekken profile keeps only the Fn-layer overrides on compact65', () => {
     layers: [0, 1],
   });
   assert.equal(config.layout, 'compact65');
-  // Layer 0 maps every key onto its own default usage: the identity filter
-  // drops the whole layer instead of writing 57 no-op remaps.
+  // Layer 0 maps every key to its default; the identity filter drops the whole layer.
   assert.equal(config.remap.layers['0'], undefined);
 
-  // Fn layer: 35 raw entries, 7 of them identity -> 28 overrides survive.
   const layer1 = config.remap.layers['1'];
   assert.ok(layer1);
   assert.equal(Object.keys(layer1).length, 28);
@@ -83,12 +79,10 @@ test('zekken profile keeps only the Fn-layer overrides on compact65', () => {
     layers: [0, 1],
   });
   assert.equal(Object.keys(layer1).length, overrideCount(plan, 1));
-  // compact65 has no Escape (hardCode 0 belongs to extended79 only), so the
-  // profile's (1,0) Esc cell is skipped on both layers.
+  // compact65 has no Escape (hardCode 0), so the (1,0) cell is skipped on both layers.
   assert.equal(layer1[0], undefined);
   assert.equal(layer1[13], undefined);
 
-  // No surviving entry anywhere equals its key's default usage.
   const defaults = new Map(
     KEY_LAYOUTS['compact65'].keys.map((key) => [key.hardCode, key.hidCode]),
   );

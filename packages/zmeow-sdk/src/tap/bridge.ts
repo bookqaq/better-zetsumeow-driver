@@ -1,19 +1,7 @@
 /**
- * High-level driver bridge: installs the HID/Serial taps and optionally opens
- * an active connection on top of the same handles.
- *
- * Typical userscript usage:
- *
- * ```ts
- * const tap = await ZetsuTap.install();
- * tap.on('status', renderStatus);
- * // active connection only when the user asks for it:
- * await tap.connectKeyboard();
- * ```
- *
- * The bridge is deliberately conservative: tap-only traffic never opens or
- * closes a device, and active clients created on top of a tapped handle use a
- * transport whose `close()` is a no-op.
+ * High-level driver bridge: installs the HID/Serial taps and can open an active connection on the
+ * same handles. Tap-only traffic never opens or closes a device, and active clients on a tapped
+ * handle use a transport whose `close()` is a no-op.
  */
 
 import { Emitter } from '../emitter.ts';
@@ -98,9 +86,7 @@ export interface ActiveScreenOptions extends Partial<ZetsuScreenOptions> {
   readonly reusePagePort?: boolean;
 }
 
-/**
- * One page-level bridge. Create it with {@link ZetsuTap.install}.
- */
+/** One page-level bridge; create it with {@link ZetsuTap.install}. */
 export class ZetsuTap {
   private readonly options: ZetsuTapOptions;
   private readonly product: ProductInfo;
@@ -241,8 +227,7 @@ export class ZetsuTap {
 
   private async runFingerprint(): Promise<TapStatus> {
     const environment = this.options.environment;
-    // `window.data` lives on the host page's window, not on the sandbox's own
-    // globalThis (see captureFromPage).
+    // `window.data` lives on the host page's window, not the sandbox's own globalThis.
     const globalObject: unknown =
       environment?.window ?? (globalThis as { data?: { keys_product_list?: unknown } });
     const data = (globalObject as { data?: { keys_product_list?: unknown } }).data;
@@ -289,11 +274,8 @@ export class ZetsuTap {
   }
 
   /**
-   * Open an active keyboard connection.
-   *
-   * If the page already has a matching HID handle open, the returned client
-   * shares it and its `close()` is a no-op. Otherwise the normal WebHID chooser
-   * is used (call from a user gesture).
+   * Open an active keyboard connection: share the page's matching open handle (`close()` is a
+   * no-op), otherwise use the WebHID chooser (call from a user gesture).
    */
   async connectKeyboard(options: ConnectOptions = {}): Promise<ZetsuKeyboard> {
     this.assertActiveAllowed();
@@ -553,9 +535,7 @@ export class ZetsuTap {
   }
 
   private captureFromPage(): void {
-    // Read `window.data` from the HOST page's window: in a Tampermonkey
-    // sandbox the bridge's own globalThis is the isolated world, where the
-    // driver page's globals are invisible.
+    // Read `window.data` from the HOST window; in a Tampermonkey sandbox globalThis is the isolated world.
     const pageWindow =
       this.options.environment?.window ?? (globalThis as { data?: DriverDataLike });
     const data = (pageWindow as { data?: DriverDataLike }).data;

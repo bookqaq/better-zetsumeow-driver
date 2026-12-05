@@ -94,8 +94,7 @@ test('80HE conversion maps the default layer onto Zetsu extended79', () => {
   assert.equal(plan.travel[42]!.pressMm, 1.6);
   assert.equal(plan.travel[42]!.fast, false);
   assert.equal(plan.keyColors[42]!.brightness, 10);
-  // Wooting's digital-mode flag has no Zetsu equivalent; the analog settings
-  // are still imported, so the conversion reports it instead of dropping them.
+  // Digital mode has no Zetsu equivalent; the analog settings are still imported.
   assert.ok(plan.warnings.some((line) => line.includes('digital mode')));
 });
 
@@ -103,8 +102,7 @@ test('60HE conversion imports custom actuation, per-key RT and colours', () => {
   const plan = convertWootingProfile(readProfile('wootility_profile_60he_3d824c56ebb58cbd4d7022711cb7ee18d52c.txt'));
   assert.equal(plan.layout, 'compact65');
   assert.equal(plan.stats.remapKeys, 0);
-  // (1,0) is Escape, which compact65 does not have — one colour/travel fewer
-  // than before the (1,0) correction (was 59 via the wrong Backquote mapping).
+  // (1,0) is Escape, absent on compact65: one colour/travel fewer than the old Backquote mapping.
   assert.equal(plan.stats.colorKeys, 58);
   assert.equal(plan.stats.travelKeys, 58);
   assert.equal(plan.travel[29]!.pressMm, 0.4); // W
@@ -118,8 +116,7 @@ test('60HE conversion imports custom actuation, per-key RT and colours', () => {
 });
 
 test('Wooting actuation up to the full 4mm switch travel is kept', () => {
-  // Gateron magnetic switches span 0-4 mm; the old 3.1 mm cap was the official
-  // UI slider preset and silently clamped legitimate Wootility values.
+  // Gateron switches span 0-4 mm; the old 3.1 mm UI cap silently clamped valid values.
   const profile = {
     target: { device: 11 },
     analog: {
@@ -176,9 +173,8 @@ test('Wooting strict actuation range controls the Zetsu fastOut field', () => {
 });
 
 test('global split RT sensitivity fills both travel directions', () => {
-  // Direction verified against Wootility demo (2026-11-12): the primary
-  // sensitivity slider is KEY PRESS - ACTIVATE (travelDown), the secondary is
-  // KEY RELEASE - DEACTIVATE (travelUp).
+  // Direction verified against Wootility (2026-11-12): primary = press -
+  // activate (travelDown), secondary = release - deactivate (travelUp).
   const plan = convertWootingProfile({
     version: 15,
     target: { device: 11 },
@@ -288,18 +284,12 @@ test('zekken share profile converts both layers onto its native compact65', () =
   const plan = convertWootingProfile(readProfile('wootility_profile_share_a05d1869a2a5b2bc5983a492c87181622eb9.txt'), {
     layers: [0, 1],
   });
-  // The profile's device id 5 (60HE ARM) is a 60HE model: the conversion always
-  // targets the native compact65 layout; cross-layout is restore's job.
+  // Device 5 is a 60HE model: conversion always targets its native compact65.
   assert.equal(plan.layout, 'compact65');
-  // compact65 has no Escape (hardCode 0 belongs to extended79 only), so the
-  // (1,0) Esc cell is skipped instead of mapping anywhere — and in particular
-  // it must not become a Backquote remap on hardCode 13.
+  // compact65 has no Escape (hardCode 0), so (1,0) is skipped, not remapped to Backquote 13.
   assert.equal(plan.remap[0]![0], undefined);
   assert.equal(plan.remap[1]![0], undefined);
   assert.equal(plan.remap[1]![13], undefined);
-  // L0: 62 entries - 4 null cells - 1 Escape cell = 57 writable; L1:
-  // 43 - 2 null cells - 5 unknown consumer keycodes - 1 Escape cell = 35
-  // writable -> 57 + 35 = 92 remaps, 5 + 3 = 8 skipped cells.
   assert.deepEqual(plan.stats, {
     remapKeys: 92,
     colorKeys: 58,
@@ -398,7 +388,6 @@ test('per-key RT false wins over global RT and duplicate cells merge', () => {
   // Global rapidTrigger is true; KeyS (row 3/col 2) has an explicit false.
   assert.equal(plan.travel[43]!.fast, false);
   assert.equal(plan.travel[43]!.releaseMm, plan.travel[43]!.pressMm);
-  // KeyA has an object setting: sensitivity is press/down, secondary is release/up.
   assert.equal(plan.travel[42]!.fast, true);
   assert.equal(plan.travel[42]!.travelUpMm, 0.1); // secondary = release
   assert.equal(plan.travel[42]!.travelDownMm, 0.4); // primary = press
@@ -487,8 +476,6 @@ test('media and system function keys convert with the proper consumer usage', ()
 });
 
 test('Fn2 (layer 2) is ignored with a warning because Zetsu has one Fn layer', () => {
-  // This share profile carries entries for all three Wooting layers. The import
-  // asks for layer 0 (base) + layer 1 (first Fn); layer 2 has no Zetsu target.
   const fixture = readProfile('wootility_profile_share_a05d1869a2a5b2bc5983a492c87181622eb9.txt');
   const plan = convertWootingProfile(fixture, { layers: [0, 1] });
   assert.deepEqual(Object.keys(plan.remap), ['0', '1']);

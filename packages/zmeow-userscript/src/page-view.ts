@@ -1,18 +1,9 @@
 /**
- * Safe-view navigation for the official ZetsuMeow driver page.
- *
- * The app is Vue 3 + vue-router and uses an in-memory history, so the address
- * bar never changes; navigation must go through the router instance. Vue 3
- * exposes the mounted app on `#app.__vue_app__`, and vue-router installs
- * `$router` on `app.config.globalProperties`.
- *
- * The `/other` settings route renders device info, language, win-lock and
- * firmware-update controls that only act on clicks. Unlike `/keys` (remap
- * editor) or `/light` (colour editor), it has no reactive UI wired to device
- * frames, which makes it the safe view during config transfers.
- *
- * The candidate path is verified against `router.getRoutes()` before pushing;
- * no DOM selectors are guessed.
+ * Safe-view navigation for the official driver page (Vue 3 + vue-router with
+ * in-memory history, so the address bar never changes and navigation must use
+ * the router on `#app.__vue_app__`). `/other` (settings) is safe during config
+ * transfers: unlike `/keys` and `/light` it has no reactive device UI. Paths are
+ * verified against `router.getRoutes()` — no DOM selectors are guessed.
  */
 
 const APP_SELECTOR = '#app';
@@ -46,10 +37,8 @@ interface RouterLike {
 }
 
 /**
- * Move the driver page to the safe view before a config transfer.
- *
- * Never throws: when the official app (or its router) cannot be found the lease
- * records why and the caller continues without navigation.
+ * Move the driver page to the safe view before a config transfer. Never throws:
+ * if the app/router is missing, the lease records why and the caller continues.
  */
 export async function enterSafeView(): Promise<SafeViewLease> {
   const router = findRouter();
@@ -74,10 +63,7 @@ export async function enterSafeView(): Promise<SafeViewLease> {
   return { navigated: true, originalPath, safePath, skipReason: null };
 }
 
-/**
- * Whether the lease proves the official Vue app is present (its route table was
- * seen or navigation happened). Used to gate post-transfer page recovery.
- */
+/** Whether the lease proves the official Vue app is present (gates post-transfer recovery). */
 export function officialAppDetected(lease: SafeViewLease): boolean {
   return lease.skipReason !== 'router-not-found';
 }

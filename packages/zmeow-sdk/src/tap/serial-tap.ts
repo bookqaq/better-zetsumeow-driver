@@ -1,11 +1,6 @@
 /**
- * Passive/rewriting Web Serial tap.
- *
- * The official driver holds `port.readable` locked in a long-running read loop
- * and briefly locks `port.writable` for each frame. The tap therefore wraps
- * `readable.getReader()` / `writable.getWriter()` with transparent proxies
- * instead of calling `tee()`: each byte remains owned by the page, and the tap
- * only observes or rewrites the chunk that already flows through it.
+ * Passive/rewriting Web Serial tap: proxies `readable.getReader()`/`writable.getWriter()` instead
+ * of `tee()`, so each byte stays owned by the page's locked read loop.
  */
 
 import { NotConnectedError, TransportError, UnsupportedError } from '../errors.ts';
@@ -44,10 +39,8 @@ interface SerialPrototype {
 }
 
 /**
- * Copy bytes regardless of the value's realm: a page-world TypedArray/DataView
- * is not `instanceof` this realm's `Uint8Array` when the tap runs in an
- * isolated userscript world, but the internal buffer slot is still readable
- * (`ArrayBuffer.isView` checks the slot, not the prototype chain).
+ * Copy bytes realm-safely: a page-world TypedArray is not `instanceof` this realm's `Uint8Array` in
+ * an isolated userscript world, but `ArrayBuffer.isView` reads its buffer slot regardless.
  */
 function copyBytes(data: unknown): Uint8Array | null {
   if (ArrayBuffer.isView(data)) {
@@ -69,11 +62,8 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Serial tap for one product.
- *
- * `createPortFacade()` returns a structural `SerialPortLike` backed by the
- * tapped page's streams, so an active `ZetsuScreen` can use the same physical
- * port without opening or closing it.
+ * Serial tap for one product; `createPortFacade()` lets an active `ZetsuScreen` use the tapped
+ * page's port without opening or closing it.
  */
 export class SerialTap {
   private readonly product: SerialTapOptions['product'];
@@ -232,10 +222,7 @@ export class SerialTap {
     };
   }
 
-  /**
-   * A virtual port for active clients: `readable` receives every tapped chunk,
-   * `writable` goes through the tap hooks and then to the real port.
-   */
+  /** Virtual port for active clients: `readable` gets tapped chunks, `writable` goes through the hooks. */
   createPortFacade(port: SerialPortLike): SerialPortLike {
     const cached = this.facades.get(port);
     if (cached) return cached;

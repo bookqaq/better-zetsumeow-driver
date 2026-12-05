@@ -1,29 +1,17 @@
-/**
- * Byte-level helpers shared by every protocol payload builder.
- *
- * Numbers are written into payloads as plain `number[]`; the helpers below
- * produce the same byte values the firmware expects without an intermediate
- * hexadecimal string round-trip.
- *
- * Everything here is pure: no DOM, no transport, no module state.
- */
+/** Byte-level helpers: pure, DOM-free, no intermediate hex-string round-trip. */
 
 /** Truncates `n` to a single byte (`n & 0xff`). */
 export function numToUint8(n: number): number {
   return n & 0xff;
 }
 
-/**
- * Big-endian 2-byte encoding, `[hi, lo]`.
- */
+/** Big-endian 2-byte encoding, `[hi, lo]`. */
 export function numToUint8_2B(n: number): [number, number] {
   const value = n & 0xffff;
   return [(value >>> 8) & 0xff, value & 0xff];
 }
 
-/**
- * Big-endian 4-byte encoding, `[b3, b2, b1, b0]`.
- */
+/** Big-endian 4-byte encoding, `[b3, b2, b1, b0]`. */
 export function numToUint8_4B(n: number): [number, number, number, number] {
   return [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
 }
@@ -35,10 +23,7 @@ export function asciiToBytes(s: string): number[] {
   return out;
 }
 
-/**
- * Bytes -> ASCII string. NUL bytes are skipped: the firmware pads fixed-width
- * string fields with `0`.
- */
+/** Bytes -> ASCII; NUL bytes are skipped (the firmware pads fixed-width fields with `0`). */
 export function bytesToAscii(bytes: ArrayLike<number>): string {
   let out = '';
   for (let i = 0; i < bytes.length; i += 1) {
@@ -60,10 +45,7 @@ export function bytesToHex(bytes: ArrayLike<number>): string {
   return out;
 }
 
-/**
- * Splits `items` into consecutive groups of at most `size` items.
- * A non-positive / non-integer size yields no groups.
- */
+/** Split `items` into consecutive groups of at most `size`; a non-positive size yields none. */
 export function chunk<T>(items: readonly T[], size: number): T[][] {
   if (!Number.isInteger(size) || size < 1) return [];
   const out: T[][] = [];

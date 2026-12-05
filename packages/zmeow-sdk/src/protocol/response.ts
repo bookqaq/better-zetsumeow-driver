@@ -1,12 +1,6 @@
 /**
- * Response decoding.
- *
- * Every decoder receives the raw 64-byte report and returns `null` when the
- * report does not belong to its command (or is too short to be meaningful), so
- * a single dispatcher can try each decoder in turn.
- *
- * Frame layout: `[0]=head, [1]=length, [2]=command, [3]=checksum, [4..]=payload`.
- * "payload index" below therefore equals `frame index - 4`.
+ * Response decoding: every decoder returns `null` when the report is not its command (or too short).
+ * Frame layout `[0]=head, [1]=length, [2]=command, [3]=checksum, [4..]=payload`, so payload index = frame index - 4.
  */
 import type {
   FeatureConfig,
@@ -22,12 +16,7 @@ import { HidCommand } from './commands.ts';
 
 const PAYLOAD_OFFSET = 4;
 
-/**
- * Returns the payload of `bytes` when it belongs to `command`, otherwise null.
- *
- * The declared length is clamped to what the report actually contains; a
- * shorter-than-required payload makes the decoder return `null`.
- */
+/** Payload of `bytes` when it matches `command`, clamped to the report's real length. */
 function framePayload(bytes: Uint8Array, command: number, minLength: number): Uint8Array | null {
   if (bytes.length < PAYLOAD_OFFSET) return null;
   if (bytes[2] !== command) return null;
@@ -38,13 +27,8 @@ function framePayload(bytes: Uint8Array, command: number, minLength: number): Ui
 }
 
 /**
- * Raw report view for decoders that read fixed offsets.
- *
- * The firmware sometimes declares a shorter `[1]` than the fields it actually
- * writes: a `cmd 2` reply declares 2 payload bytes but stores its value at
- * frame byte 6, and a light reply declares 8 bytes while still writing the
- * colourful flag at frame byte 12 (verified on a ZetsuMeow Dimension Pro).
- * Fixed-offset decoders must therefore not clamp to `[1]`.
+ * Raw report view for fixed-offset decoders. The firmware sometimes declares a shorter `[1]` than the
+ * fields it writes (`cmd 2` value at frame 6, light colourful at frame 12), so do NOT clamp to `[1]`.
  */
 function frameReport(
   bytes: Uint8Array,
@@ -71,14 +55,8 @@ export interface DecodedDeviceInfo {
 }
 
 /**
- * `cmd 1`: device info.
- *
- * - `boardId` = frame bytes 5..8 as four 2-digit upper-case hex pairs
- *   (8 characters, including the run-mode byte).
- * - `sn` = frame bytes 6..26 as ASCII, NULs skipped.
- * - `firmwareVersion` = frame bytes 27..37 ASCII split on `.`,
- *   normalised to `major.minor.patch`.
- * - `runModeNum` = frame byte 5 (1 = app, 2 = boot, anything else = app).
+ * `cmd 1`: boardId = frame bytes 5..8 as hex pairs, sn = payload 2..23 ASCII, firmwareVersion =
+ * payload 23..34, runModeNum = frame byte 5 (2 = boot, else app).
  */
 export function decodeDeviceInfo(bytes: Uint8Array): DecodedDeviceInfo | null {
   // The last field ends at frame index 37, i.e. payload index 33.
@@ -114,10 +92,7 @@ export type MiscDecode =
   | { kind: 'macMode'; value: boolean }
   | { kind: 'fMode'; value: number };
 
-/**
- * `cmd 2`: misc readings. The sub-command is frame byte 5 and its argument
- * frame byte 6 — one byte later than the *request* layout.
- */
+/** `cmd 2`: sub-command is frame byte 5, its argument frame byte 6 — one byte later than the request. */
 export function decodeMisc(bytes: Uint8Array): MiscDecode | null {
   const frame = frameReport(bytes, HidCommand.Misc, 7);
   if (!frame) return null;
@@ -144,11 +119,7 @@ export function decodeMisc(bytes: Uint8Array): MiscDecode | null {
   }
 }
 
-/**
- * `cmd 19`: light state.
- *
- * Payload: `[?, mode, speed, turn, brightness, r, g, b, colorful]`.
- */
+/** `cmd 19`: `[?, mode, speed, turn, brightness, r, g, b, colorful]`. */
 export function decodeLight(bytes: Uint8Array): LightState | null {
   const frame = frameReport(bytes, HidCommand.Light, 13);
   if (!frame) return null;
@@ -164,11 +135,8 @@ export function decodeLight(bytes: Uint8Array): LightState | null {
 }
 
 /**
- * `cmd 20`: per-key colours.
- *
- * Up to 11 entries, each 5 bytes starting at payload index `1 + n * 5`:
- * `hardCode, r, g, b, brightness`. Entries with `hardCode === 0` are empty
- * slots and are skipped.
+ * `cmd 20`: up to 11 entries of 5 payload bytes at `1 + n * 5` (`hardCode, r, g, b, brightness`);
+ * `hardCode === 0` slots are empty and skipped.
  */
 export function decodeKeyColors(bytes: Uint8Array): Map<number, KeyColor> | null {
   const payload = framePayload(bytes, HidCommand.KeyColor, 2);
@@ -189,11 +157,8 @@ export function decodeKeyColors(bytes: Uint8Array): Map<number, KeyColor> | null
 }
 
 /**
- * `cmd 35`: key map of one layer.
- *
- * Only reports longer than 3 payload bytes carry a key map. Values are triples
- * starting at payload index 1: `hardCode, usageHi, usageLo`. Both usage bytes
- * zero means the key is unassigned.
+ * `cmd 35`: one layer's key map. Only reports longer than 3 payload bytes carry one; triples start at
+ * payload index 1 (`hardCode, usageHi, usageLo`), both usage bytes zero means unassigned.
  */
 export function decodeKeyMap(bytes: Uint8Array): Map<number, { usage: number; assigned: boolean }> | null {
   const payload = framePayload(bytes, HidCommand.Remap, 1);
@@ -237,11 +202,7 @@ function featureKindOf(value: number): FeatureKind {
   }
 }
 
-/**
- * `cmd 47`: which advanced feature each key uses.
- *
- * Pairs start at payload index 1 and step by 2: `hardCode, featureByte`.
- */
+/** `cmd 47`: pairs at payload index 1, stride 2 (`hardCode, featureByte`). */
 export function decodeFeatureList(bytes: Uint8Array): Map<number, FeatureKind> | null {
   const payload = framePayload(bytes, HidCommand.Feature, 2);
   if (!payload) return null;
@@ -254,15 +215,9 @@ export function decodeFeatureList(bytes: Uint8Array): Map<number, FeatureKind> |
 }
 
 /**
- * `cmd 36/37/38/39/40/43/45`: one key's advanced configuration.
- *
- * These replies are decoded from fixed frame offsets exactly like the driver:
- * the declared `[1]` on a real device can be shorter than the fields actually
- * written (same quirk family as `cmd 2` / `cmd 19` / `cmd 48`), and clamping
- * to it made the per-feature read return `null` — a captured backup then kept
- * the feature kind but none of its parameters, so nothing could be restored.
- * Frame index = payload index + 4; only the fields the firmware actually
- * reports are filled in; the caller decides how to present the rest.
+ * `cmd 36/37/38/39/40/43/45`: one key's advanced configuration, from absolute frame offsets like the
+ * driver. The declared `[1]` can be shorter than the written fields (same quirk as `cmd 2`/`19`/`48`);
+ * clamping to it made per-feature reads return `null`, so captured backups lost every parameter.
  */
 export function decodeFeature(bytes: Uint8Array): FeatureConfig | null {
   switch (bytes[2]) {
@@ -289,10 +244,8 @@ export function decodeFeature(bytes: Uint8Array): FeatureConfig | null {
     case HidCommand.Dks: {
       const frame = frameReport(bytes, HidCommand.Dks, 6);
       if (!frame) return null;
-      // The response layout implies seven HID usages (frame bytes 6..19) from
-      // a command whose request payload is only 5 bytes long — the layouts
-      // contradict each other and this response is effectively dead code.
-      // Only the key id can be trusted, so only it is decoded.
+      // The request payload is 5 bytes but this response layout spans seven usages (frame bytes 6..19);
+      // the layouts contradict, so only the key id is trusted.
       return { hardCode: frame[5] ?? 0, kind: 'dks' };
     }
     case HidCommand.Mpt: {
@@ -355,14 +308,12 @@ export type KeyTravelDecode =
   | { kind: 'batch'; entries: { hardCode: number; mm: number; adc: number }[] };
 
 /**
- * `cmd 48`: single-key travel report (`0xFF 0xFF` = key released).
- * `cmd 102`: batch report of up to 12 keys, each 5 payload bytes
- * (`hardCode, adc 2B, travel 2B`); `hardCode === 0` slots are skipped.
+ * `cmd 48`: single-key travel (`0xFF 0xFF` = released). `cmd 102`: batch of up to 12 keys, 5 payload
+ * bytes each (`hardCode, adc 2B, travel 2B`); `hardCode === 0` slots are skipped.
  */
 export function decodeKeyTravel(bytes: Uint8Array): KeyTravelDecode | null {
-  // Both reports are decoded from absolute offsets: the firmware declares
-  // `[1] = 3` for `cmd 48` even though the travel bytes live at frame[6..7]
-  // (verified on a Dimension Pro), so clamping to `[1]` would drop every event.
+  // Absolute offsets: `cmd 48` declares `[1] = 3` but puts travel at frame[6..7] (Dimension Pro),
+  // so clamping to `[1]` would drop every event.
   if (bytes[2] === 48) {
     if (bytes.length < 8) return null;
     const hardCode = bytes[5] ?? 0;
@@ -392,17 +343,10 @@ export function decodeKeyTravel(bytes: Uint8Array): KeyTravelDecode | null {
 }
 
 /**
- * `cmd 41`: bulk travel configuration read-back.
- *
- * The response uses the same 14-byte-per-key layout as the write:
- * 4 slots starting at payload index `1 + n * 14`
- * (`hardCode, type, deadDown, deadUp, travel, fastOut, travelUp, travelDown`,
- * all millimetre values stored as big-endian micrometres). Slots whose
- * `hardCode` is 0 are empty and skipped.
- *
- * `releaseMm` is a legacy alias for the travel-down value. Both split values
- * are reported as `travelDownMm` / `travelUpMm`; when the device reports 0 for
- * either direction the press point is used as a fallback.
+ * `cmd 41`: bulk travel read-back, same 14-byte-per-key layout as the write: 4 slots at
+ * `1 + n * 14` (`hardCode, type, deadDown, deadUp, travel, fastOut, travelUp, travelDown`, all
+ * big-endian micrometres), `hardCode` 0 skipped. `releaseMm` is a legacy alias for travel-down;
+ * a reported 0 falls back to the press point.
  */
 export function decodeTravelConfig(bytes: Uint8Array): Map<number, TravelEntry> | null {
   const payload = framePayload(bytes, HidCommand.Travel, 2);
@@ -417,9 +361,7 @@ export function decodeTravelConfig(bytes: Uint8Array): Map<number, TravelEntry> 
 
     const type = payload[base + 1] ?? 0;
     const pressMm = travelBytesToMm(payload[base + 6] ?? 0, payload[base + 7] ?? 0);
-    // travelUp / travelDown are rapid-trigger sensitivities and are only
-    // meaningful for fast (type 2) keys. For normal keys, report the actuation
-    // point as the release value.
+    // travelUp/travelDown are rapid-trigger sensitivities, only meaningful for fast (type 2) keys.
     const fast = type === 2;
     const fastOutMm = fast
       ? travelBytesToMm(payload[base + 8] ?? 0, payload[base + 9] ?? 0)

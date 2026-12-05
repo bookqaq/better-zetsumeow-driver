@@ -1,14 +1,8 @@
 /**
- * Wooting physical matrix -> Zetsu key identifiers.
- *
- * Wooting's profile stores RGB and per-key settings by `(rowNr, colNr)`. The
- * 60HE uses five rows (number/Q/A/Z/bottom) and the 80HE adds an F-row plus a
- * navigation cluster. Both families use the same 21-column RGB grid, but the
- * remappable area is 14 columns (60HE) / 17 columns (80HE).
- *
- * Only keys that exist on the Zetsu63 are listed. Wooting-only keys (Mode,
- * PrintScreen, Insert, Home, End, JIS/ISO extras, right Ctrl/Meta) are `null`
- * and are reported as skipped by the converter.
+ * Wooting physical matrix → Zetsu key ids. Profiles address keys by
+ * `(rowNr, colNr)`: 60HE = 5 rows, 80HE = 6 (adds F-row + nav cluster), both on
+ * a 21-column RGB grid (remappable: 14 / 17). Wooting-only keys are `null` and
+ * reported as skipped.
  */
 
 import type { LayoutMode } from '@bookqaq/zmeow-sdk';
@@ -29,15 +23,9 @@ export interface WootingModelDefinition {
 const N = null;
 
 /**
- * 60HE: profile rows 1..5 correspond to the five physical rows, and the first
- * cell of row 1 is the physical top-left key — `Escape`, not `Backquote`.
- * Evidence: the zekken share profile (device 5) maps layer0 (1,0) -> keycode
- * 38 (HID usage 41 = Escape) and layer1 (1,0) -> 50 (usage 53 = Backquote,
- * i.e. Fn+Esc = `~`); Wootility renders Esc at (1,0) for the 60HE family and
- * the 60HE v2 demo matrix has Esc at (1,0); `key-catalog.ts` lists Escape
- * (hardCode 0 / usage 41) and Backquote (hardCode 13 / usage 53) as two
- * distinct keys. A 60% board has no dedicated grave key. The 80 family keeps
- * `Backquote` at (1,0): the 80HE sample maps (1,0) = 50 -> usage 53.
+ * 60HE: first cell of row 1 is `Escape`, not `Backquote` (a 60% board has no
+ * dedicated grave key); the 60HE share sample confirms (1,0) -> Esc and Fn+Esc
+ * -> `~`. The 80HE keeps `Backquote` at (1,0).
  */
 const CELLS_60HE: readonly (readonly (string | null)[])[] = [
   [],
@@ -95,9 +83,8 @@ const CELLS_80HE: readonly (readonly (string | null)[])[] = [
 ];
 
 /**
- * Display names for every Wooting `target.device` id seen in profiles.
- * Device 5 is kept distinct from 9/11 on purpose: the bundled Wootility data
- * calls it "Wooting 60HE (ARM)" while 9/11 are the 60HE+ / 60HE v2 boards.
+ * Display names per Wooting `target.device` id. Device 5 stays distinct from
+ * 9/11 on purpose: Wootility calls it "60HE (ARM)"; 9/11 are 60HE+/v2.
  */
 export const WOOTING_DEVICE_TITLES: Readonly<Record<number, string>> = {
   0: 'Wooting One',
@@ -124,9 +111,8 @@ export const WOOTING_MODELS: Readonly<Record<WootingModel, WootingModelDefinitio
   '60he': {
     id: '60he',
     title: 'Wooting 60HE',
-    // 5/9/11 are official Wootility `compatibleDevices` cross-matches (v2/ARM
-    // accept each other's profiles) and share this matrix; 4 (AVR) is merged
-    // on the same matrix. The 60HE+ (9) is *not* device 11 — that is 60HE v2.
+    // 5/9/11 cross-match in Wootility's compatibleDevices and share this matrix;
+    // 4 (AVR) is merged on it. 60HE+ (9) is not device 11 (60HE v2).
     deviceIds: [4, 5, 9, 11],
     defaultLayout: 'compact65',
     rows: 6,
@@ -136,9 +122,8 @@ export const WOOTING_MODELS: Readonly<Record<WootingModel, WootingModelDefinitio
   '80he': {
     id: '80he',
     title: 'Wooting 80HE',
-    // Wootility lists 10 and 12 in each other's place only via matrix parity:
-    // remap/RGB grids are both 6 rows x 17 cols (RGB 21 cols), only muxConfig
-    // differs, so profiles convert identically.
+    // 10/12 only cross-reference via matrix parity: same 6x17 remap/RGB grid
+    // (RGB 21 cols), only muxConfig differs, so profiles convert identically.
     deviceIds: [10, 12],
     defaultLayout: 'extended79',
     rows: 6,

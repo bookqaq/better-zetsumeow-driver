@@ -1,10 +1,4 @@
-/**
- * Overlap between the two Zetsu63 layout modes.
- *
- * Feeds the layout-mismatch consent dialogs (config restore and extension
- * imports): when an operation's source layout differs from the device layout,
- * the dialog shows how many keys can be written and how many will be skipped.
- */
+/** Overlap between the two Zetsu63 layout modes, for the layout-mismatch consent dialogs. */
 
 import { KEY_LAYOUTS } from '../generated/product-zetsu63.ts';
 
@@ -17,11 +11,7 @@ export interface LayoutOverlapInfo {
   readonly skippedKeys: number;
 }
 
-/**
- * Overlap between two keyboard layouts, compared by `hardCode` membership:
- * how many source-layout keys also exist on the target layout, and how many
- * source-layout keys the target layout does not know.
- */
+/** Overlap between two layouts by `hardCode` membership: shared count and unknown-to-target count. */
 export function layoutOverlapInfo(
   sourceLayout: 'compact65' | 'extended79',
   targetLayout: 'compact65' | 'extended79',

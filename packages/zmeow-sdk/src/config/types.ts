@@ -1,11 +1,4 @@
-/**
- * JSON backup format for the keyboard's current settings.
- *
- * The format is intentionally plain data: it contains no class instances and no
- * functions, so `JSON.stringify` / `JSON.parse` are the only persistence APIs a
- * caller needs. Keys are addressed by their matrix `hardCode`, which is stable
- * for a given layout.
- */
+/** JSON backup format: plain data only, keys addressed by matrix `hardCode` (stable per layout). */
 
 import type {
   DeviceInfo,
@@ -51,12 +44,7 @@ export interface KeyboardConfigProduct {
   readonly pid: number;
 }
 
-/**
- * The complete, portable keyboard settings document.
- *
- * Device-identifying fields (SN / boardId) are intentionally omitted; the
- * firmware version is kept for diagnostics.
- */
+/** Portable settings document; device identifiers (SN/boardId) are omitted, firmware version is kept. */
 export interface KeyboardConfig {
   readonly format: typeof KEYBOARD_CONFIG_FORMAT;
   readonly version: number;
@@ -76,12 +64,7 @@ export interface KeyboardConfig {
   /** `hardCode -> travel configuration`. */
   readonly travel: Readonly<Record<number, TravelEntry>>;
   readonly features: readonly KeyboardConfigFeature[];
-  /**
-   * `false` marks a backup whose feature list (`cmd 47`) could not be read at
-   * capture time (busy shared handle; the failure is recorded in `warnings`).
-   * Restoring such a backup leaves the device's features untouched — restoring
-   * the empty list would otherwise clear them. Absent means the list was read.
-   */
+  /** `false` when `cmd 47` could not be read at capture; restoring then leaves device features untouched. */
   readonly featuresRead?: boolean;
   readonly misc: KeyboardConfigMisc;
   /** Non-fatal notes produced while capturing (usually empty). */
@@ -179,48 +162,24 @@ export interface RestoreConfigOptions {
   readonly restoreMisc?: boolean;
   /** Clear features that exist on the device but not in the backup. Default true. */
   readonly clearExtraFeatures?: boolean;
-  /**
-   * Re-read remapped keys and rewrite once if the value did not stick.
-   * Default true — the firmware silently drops writes, especially on a
-   * handle shared with the driver page.
-   */
+  /** Re-read remapped keys and rewrite once if the value did not stick. Default true. */
   readonly verifyRemap?: boolean;
   /**
-   * Read the travel table back after writing and rewrite the dropped keys
-   * once. Default true — back-to-back `cmd 41` chunks are silently dropped by
-   * the firmware. The official driver does not read back; it paces every chunk
-   * and settles for `chunks * 10 + 100` ms, and the SDK applies the same
-   * pacing inside `setTravelConfig` before this verify read happens.
+   * Read the travel table back and rewrite dropped keys once. Default true; back-to-back `cmd 41`
+   * chunks are silently dropped (the pacing settle lives inside `setTravelConfig`).
    */
   readonly verifyTravel?: boolean;
   /** Pause before the verify re-read. Default 250. */
   readonly settleMs?: number;
-  /**
-   * Gap between two device writes of the restore. The official driver sleeps
-   * 300 ms after a remap write; back-to-back writes can be silently dropped.
-   * Default 300 for remaps.
-   */
+  /** Gap between restore writes; back-to-back writes get dropped. Default 300 for remaps. */
   readonly writeGapMs?: number;
-  /**
-   * Feature write/read gap. Default 500 — the official driver sleeps 500 ms
-   * after a feature set and the SDK also leaves this quiet window before every
-   * `cmd 47` list read.
-   */
+  /** Feature write/read gap, also the quiet window before every `cmd 47` list read. Default 500. */
   readonly featureGapMs?: number;
-  /**
-   * Gap after a `cmd 47` clear before the replacement feature is written.
-   * Default 1000 — the official driver sleeps 1000 ms after a pre-set clear
-   * (MPT uses 500 ms; the SDK uses the conservative 1000 ms for every family).
-   */
+  /** Gap after a `cmd 47` clear before the replacement feature. Default 1000 (MPT uses 500). */
   readonly featureClearGapMs?: number;
   /** Allow restoring a compact65 backup on extended79 (or vice versa). */
   readonly allowLayoutMismatch?: boolean;
-  /**
-   * What to do when a remapped key is still not adopted after the single
-   * rewrite: `'throw'` (default) aborts the restore, `'warn'` records a
-   * warning that names the keys and continues with travel/features. Use
-   * `'warn'` for imports where a partly unsupported profile must not fail.
-   */
+  /** `'throw'` (default) aborts when a remapped key is still not adopted; `'warn'` records it and continues. */
   readonly onRemapVerifyFailure?: 'throw' | 'warn';
   /** `skip` records a warning for DKS/unsupported feature kinds; `error` aborts. */
   readonly onUnsupportedFeature?: 'skip' | 'error';

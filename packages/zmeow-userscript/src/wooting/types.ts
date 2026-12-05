@@ -1,8 +1,4 @@
-/**
- * Types for Wooting Wootility share profiles (the JSON returned by the public
- * share endpoint). The parser accepts both the full `{ "data": ... }` response
- * and the inner profile object.
- */
+/** Wootility share-profile JSON types; the parser accepts the full `{data}` response or the inner profile. */
 
 import type { KeyboardConfigFeature, KeyColor, LayoutMode, TravelEntry } from '@bookqaq/zmeow-sdk';
 
@@ -32,18 +28,14 @@ export type WootingPerKeyRapidTriggerValue =
 
 export interface WootingPerKeyRapidTrigger {
   readonly index: WootingIndex;
-  /**
-   * Older share profiles store a boolean (RT on/off) and use the global
-   * sensitivity; newer profiles store `{ sensitivity, ... }` objects.
-   */
+  /** Older profiles store a boolean RT flag (global sensitivity); newer ones store an object. */
   readonly value: WootingPerKeyRapidTriggerValue;
 }
 
 export interface WootingAnalog {
   /**
-   * Actuation point. Wootility v12 share responses use millimetres
-   * (`0.1` = 0.1 mm); older/local exports use 1/4096 mm integers
-   * (`4096` = 1.0 mm). The converter detects the scale from the magnitude.
+   * Actuation point: v12 share responses in mm (`0.1`), older/local exports in
+   * 1/4096 mm (`4096`); the converter detects the scale from the magnitude.
    */
   readonly actPoint?: number;
   /** Rapid-trigger press/re-trigger sensitivity (`travel_down`), same unit rules as {@link actPoint}. */
@@ -102,7 +94,6 @@ export interface WootingSocdConfig {
 export interface WootingModTapConfig {
   readonly tapKey?: WootingKeybind | number | null;
   readonly holdKey?: WootingKeybind | number | null;
-  /** Long-press delay in milliseconds when present. */
   readonly holdDuration?: number;
   readonly [key: string]: unknown;
 }
@@ -153,10 +144,8 @@ export interface WootingProfile {
 }
 
 /**
- * Wooting models by shared physical matrix. Five shipped boards map onto these
- * two matrices through `WootingModelDefinition.deviceIds`; per-device display
- * names live in `WOOTING_DEVICE_TITLES` (do not add a model per board — the
- * cells table would be duplicated for nothing).
+ * Wooting models by shared physical matrix: five boards map onto two matrices
+ * via `deviceIds`; do not add a model per board (the cells table would duplicate).
  */
 export type WootingModel = '60he' | '80he';
 
@@ -172,11 +161,8 @@ export interface WootingProfileSummary {
 }
 
 export interface WootingImportOptions {
-  /** Remap layers to import. Defaults to the base layer (`[0]`). */
   readonly layers?: readonly (0 | 1 | 2)[];
-  /** Import the per-key `rgb.kbdArray`. Default true. */
   readonly colors?: boolean;
-  /** Import actuation points and Rapid Trigger settings. Default true. */
   readonly actuation?: boolean;
 }
 
@@ -190,20 +176,14 @@ export interface WootingConversionStats {
 }
 
 /**
- * Pure, device-independent result of converting a Wooting profile. The plan
- * always targets the profile's native layout (60HE -> `compact65`,
- * 80HE -> `extended79`); restoring it onto a different layout is the SDK
- * restore path's job.
+ * Pure, device-independent conversion result; always targets the profile's
+ * native layout (restoring onto another layout is the SDK restore path's job).
  */
 export interface WootingImportPlan {
   readonly source: WootingProfileSummary;
-  /** Layout the plan was converted for (the profile's native layout). */
   readonly layout: Exclude<LayoutMode, 'unknown'>;
-  /** `layer -> hardCode -> HID usage`. */
   readonly remap: Readonly<Record<number, Readonly<Record<number, number>>>>;
-  /** `hardCode -> colour`. */
   readonly keyColors: Readonly<Record<number, KeyColor>>;
-  /** `hardCode -> travel configuration`. */
   readonly travel: Readonly<Record<number, TravelEntry>>;
   /** Advanced-key features (SOCD, MT, TGL, RS); DKS is not writable by the SDK. */
   readonly features: readonly KeyboardConfigFeature[];

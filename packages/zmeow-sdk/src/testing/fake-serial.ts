@@ -1,11 +1,4 @@
-/**
- * In-memory Web Serial fakes for unit tests.
- *
- * `FakeSerialPort` behaves like a `SerialPort`: host writes are collected in
- * `writes`, and the test drives device-to-host traffic through `devicePush()`.
- * `FakeSerial` behaves like `navigator.serial`, recording the filters passed to
- * `requestPort()` and returning previously granted ports from `getPorts()`.
- */
+/** In-memory fakes: `FakeSerialPort` collects writes, `FakeSerial` records chooser filters. */
 
 import type {
   SerialLike,
@@ -108,10 +101,7 @@ export class FakeSerialPort implements SerialPortLike {
     controller.enqueue(new Uint8Array(bytes));
   }
 
-  /**
-   * Ends the device-to-host side of the link, emulating an unplugged device.
-   * The port itself stays "open" from the host point of view.
-   */
+  /** End the device-to-host side (unplugged device); the port stays "open" on the host side. */
   deviceClose(): void {
     this.closeReadable();
     this.readableStream = null;
