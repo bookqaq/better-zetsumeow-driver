@@ -616,6 +616,9 @@ function stripSourceMapComments(code) {
 function buildHeader(mode, updateBaseUrl = null) {
   return [
     '// ==UserScript==',
+    ...(mode === 'debug'
+      ? [`// @name  Better ZetsuMeow Driver:debug`,]
+      : [`// @name  Better ZetsuMeow Driver`]),
     '// @name         Better ZetsuMeow Driver',
     '// @namespace    https://github.com/bookqaq/better-zetsumeow-driver',
     `// @version      ${readVersion()}`,
