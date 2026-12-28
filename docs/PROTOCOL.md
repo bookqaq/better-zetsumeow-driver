@@ -249,6 +249,7 @@ cmd 19 模式字节（读写同布局，写 `[4]=1`）：`0` 关闭，`1..9` 内
 
 - **写键色前置**：官方每次发 cmd 20 写前先写 cmd 19 mode=255。`restoreKeyboardConfig` 按「先灯效、后键色」执行，Wooting 转换文档的 `light` 固定带 mode 255，因此经还原路径写键色前设备已在 255。直接调 `setKeyColor(s)` 必须自行保证。
 - **mode 255 下不要用回包亮度当写色默认值**：回包 `brightness=0`，而 `setKeyColor(s)` 缺省回退 `lightState.brightness`，不显式传亮度会写出亮度 0。Wooting 转换文档写显式亮度（0..255 → 0..10），restore 的 `setLight` / `setKeyColors` 也写显式亮度。
+- **灯效写入要回读**：`cmd 19/20` 与 `cmd 35/41` 一样可能被静默丢弃。`restoreKeyboardConfig({ verifyLight: true })` 在 remap/travel/features 写完后回读 `cmd 19` 模式与 `cmd 20` 键色，丢写条目重写一次；设备未返回的键色（无灯位）只记 warning。Wooting 导入默认开启。
 - **键色表与行程表键位覆盖不一致**：同一设备颜色表覆盖 0x1–0xaa 的 72 键，行程表 58 键，缺失键不同（0xf 在颜色表不在行程表、0x10 相反；0x0 两表都无）。读回校验不能假设两表键集相同。
 
 ### 9.3 多帧回包

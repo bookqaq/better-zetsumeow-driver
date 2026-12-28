@@ -12,9 +12,11 @@ import {
   validateKeyboardConfig,
 } from '@bookqaq/zmeow-sdk';
 import type { KeyboardConfig, RestoreConfigOptions } from '@bookqaq/zmeow-sdk';
-import { convertWootingProfile, wootingBrightness } from './convert.ts';
+import { convertWootingProfile } from './convert.ts';
 import { parseWootingShare } from './profile.ts';
 import type { WootingProfile } from './types.ts';
+
+const WOOTING_SELF_LIGHT_BRIGHTNESS = 10;
 
 export interface WootingBackupOptions {
   /** Remap layers to import. Defaults to the base layer (`[0]`). */
@@ -68,12 +70,13 @@ export function wootingProfileToConfig(
     firmwareVersion: null,
     remap: { layers },
     // mode 255 = per-key custom: restore writes light before colours, the
-    // documented precondition for cmd 20 colour writes.
+    // documented precondition for cmd 20 colour writes. Brightness lives on
+    // each KeyColor; a global value here would multiply it again in self mode.
     light: {
       mode: 255,
       speed: 80,
       turn: 0,
-      brightness: wootingBrightness(profile.rgb ?? {}),
+      brightness: WOOTING_SELF_LIGHT_BRIGHTNESS,
       colorful: 1,
       rgb: '#000000',
     },
@@ -105,6 +108,9 @@ export function wootingRestoreOptions(config: KeyboardConfig): RestoreConfigOpti
     restoreKeyColors: hasColors,
     restoreFeatures: hasFeatures,
     clearExtraFeatures: false,
+    // cmd 19/20 can be silently dropped; re-read mode + colours after the
+    // restore writes and rewrite once before reporting success.
+    verifyLight: hasColors,
     // A profile can carry keys the Zetsu Fn layer refuses; warn and keep the
     // partial import instead of aborting the whole restore.
     onRemapVerifyFailure: 'warn',

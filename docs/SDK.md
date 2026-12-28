@@ -562,6 +562,7 @@ console.log(result.remap?.written, result.colors, result.travel, result.features
 - `verifyRemap` 默认 **true**：每层写完等 `settleMs`（250ms）回读，只重写未写入的键一次；仍不一致抛 `TransportError`。
 - `onRemapVerifyFailure` 默认 `'throw'`；`'warn'` 时把未采纳键汇总成 warning（`Remap writes were not adopted: layer 1: F11 (0x0B), …`）并继续写行程/特性。Wooting 导入用 `'warn'`（profile 可能含 Fn 层不接受的目标）。
 - `verifyTravel` 默认 **true**：按官方节奏写完并 settle 后回读，丢写键重写一次，仍不一致记 warning（不抛错）。
+- `verifyLight` 默认 **false**：回读 `cmd 19` 模式与 `cmd 20` 键色，丢写/未采纳的条目重写一次；设备未返回的键色（无对应灯位）记 warning，不中断还原。Wooting 导入在存在静态颜色时开启。
 - `writeGapMs` 默认 **300**：批量 `cmd 35` 写入间隔。
 - `featureGapMs` 默认 **500**：高级键 set 后、单独 cancel 后、每次 `cmd 47` 读前；`featureClearGapMs` 默认 **1000**（官方预清后 sleep(1000)，MPT 为 500；SDK 用保守值）：`cmd 47` 清除到写新 feature 之间。紧贴写入会被固件丢掉，也会让后续读排队超时。
 - 备份时某层读不到（固件不支持、共享句柄瞬时超时）记 `warnings` 并跳过该层，其余层照常；恢复时文件里没有的层保持原样。

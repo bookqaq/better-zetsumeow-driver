@@ -82,9 +82,9 @@ test('80HE conversion maps the default layer onto Zetsu extended79', () => {
   const plan = convertWootingProfile(readProfile('wootility_profile_80he_6b0ea656b67ceb3a5a8410227b2371991b65.txt'));
   assert.equal(WOOTING_MODELS['80he'].defaultLayout, 'extended79');
   assert.equal(plan.layout, 'extended79');
-  assert.equal(plan.stats.remapKeys, 78);
-  assert.equal(plan.stats.colorKeys, 78);
-  assert.equal(plan.stats.travelKeys, 78);
+  assert.equal(plan.stats.remapKeys, 79);
+  assert.equal(plan.stats.colorKeys, 79);
+  assert.equal(plan.stats.travelKeys, 79);
   assert.equal(plan.remap[0]![42], 4); // A
   assert.equal(plan.remap[0]![53], 40); // Enter
   assert.equal(plan.remap[0]![79], 76); // Delete
@@ -405,6 +405,7 @@ test('wootingRestoreOptions skips lighting when the profile has no static colour
     restoreKeyColors: true,
     restoreFeatures: true,
     clearExtraFeatures: false,
+    verifyLight: true,
     onRemapVerifyFailure: 'warn',
   });
 
@@ -419,6 +420,7 @@ test('wootingRestoreOptions skips lighting when the profile has no static colour
     restoreKeyColors: false,
     restoreFeatures: false,
     clearExtraFeatures: false,
+    verifyLight: false,
     onRemapVerifyFailure: 'warn',
   });
 });

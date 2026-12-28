@@ -36,17 +36,19 @@ test('80HE profile round-trips as an extended79 backup document', () => {
   assert.deepEqual(parseKeyboardConfig(stringifyKeyboardConfig(config)), config);
 
   // The raw plan carries the full default table (A -> 4 on hardCode 42, Enter
-  // -> 40 on 53), but all 78 entries are identity: the firmware normalizes them
+  // -> 40 on 53), but all 79 entries are identity: the firmware normalizes them
   // away, the backup drops them and restore keeps patch semantics.
   const plan = convertWootingProfile(readProfile('wootility_profile_80he_6b0ea656b67ceb3a5a8410227b2371991b65.txt'));
-  assert.equal(plan.stats.remapKeys, 78);
+  assert.equal(plan.stats.remapKeys, 79);
   assert.equal(overrideCount(plan, 0), 0);
   assert.deepEqual(config.remap.layers, {});
 
   assert.equal(Object.keys(config.keyColors).length, plan.stats.colorKeys);
   assert.equal(Object.keys(config.travel).length, plan.stats.travelKeys);
-  assert.equal(plan.stats.colorKeys, 78);
-  assert.equal(plan.stats.travelKeys, 78);
+  assert.equal(plan.stats.colorKeys, 79);
+  assert.equal(plan.stats.travelKeys, 79);
+  // PageUp (Wooting cell 1,16) is part of extended79 and must not be dropped.
+  assert.deepEqual(config.keyColors[78], { rgb: '#FF3B00', brightness: 10 });
   assert.equal(config.light.mode, 255);
 });
 

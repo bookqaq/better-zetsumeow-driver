@@ -86,6 +86,14 @@ class FakeKeyboard implements ConfigKeyboard {
   failFeatures = false;
   /** hardCodes whose remap write is silently not adopted (verify tests). */
   readonly failRemapWrites = new Set<number>();
+  /** When true, the first `setLight` is silently dropped (light verify tests). */
+  dropLightModeOnce = false;
+  /** When true, every `setLight` is silently dropped. */
+  dropLightModeAlways = false;
+  /** hardCodes whose first colour write is silently dropped (light verify tests). */
+  readonly dropColorOnce = new Set<number>();
+  /** hardCodes whose colour writes are always dropped. */
+  readonly dropColorAlways = new Set<number>();
   /** hardCodes whose first travel write is silently dropped (verify tests). */
   readonly dropTravelOnce = new Set<number>();
   /** hardCodes whose travel writes are always dropped (verify tests). */
@@ -145,12 +153,19 @@ class FakeKeyboard implements ConfigKeyboard {
   }
   async setLight(patch: SetLightPatch): Promise<void> {
     this.calls.push('setLight');
+    if (this.dropLightModeAlways || this.dropLightModeOnce) {
+      this.dropLightModeOnce = false;
+      return;
+    }
     this.light = { ...this.light, ...patch } as LightState;
   }
   async setKeyColors(entries: readonly KeyColorInput[]): Promise<void> {
     this.calls.push(`setKeyColors:${entries.length}`);
     for (const entry of entries) {
-      this.colors.set(Number(entry.key), {
+      const hardCode = Number(entry.key);
+      if (this.dropColorAlways.has(hardCode)) continue;
+      if (this.dropColorOnce.delete(hardCode)) continue;
+      this.colors.set(hardCode, {
         rgb: entry.color as KeyColor['rgb'],
         brightness: entry.brightness ?? 8,
       });
@@ -580,6 +595,34 @@ test('restore reports travel entries that never stick', async () => {
 
   assert.ok(result.warnings.some((line) => line.includes('were not adopted')));
   assert.ok(keyboard.travel.get(42) === undefined, 'the dropped key stays at its old value');
+});
+
+test('restore rewrites a dropped light mode and colour entry when verifyLight is on', async () => {
+  const config = await captureKeyboardConfig(populated());
+  const keyboard = new FakeKeyboard();
+  keyboard.dropLightModeOnce = true;
+  keyboard.dropColorOnce.add(42);
+
+  const result = await restoreKeyboardConfig(keyboard, config, { verifyLight: true });
+
+  assert.ok(result.warnings.some((line) => line.includes('Light mode 1 did not stick')));
+  assert.ok(result.warnings.some((line) => line.includes('Retrying 1 key colour')));
+  assert.equal(keyboard.light.mode, config.light.mode);
+  assert.deepEqual(keyboard.colors.get(42), config.keyColors[42]);
+  assert.equal(result.colors, 2);
+});
+
+test('restore reports key colours the device never reports', async () => {
+  const config = await captureKeyboardConfig(populated());
+  const keyboard = new FakeKeyboard();
+  keyboard.dropColorAlways.add(42);
+
+  const result = await restoreKeyboardConfig(keyboard, config, { verifyLight: true });
+
+  assert.ok(result.warnings.some((line) => line.includes('did not report key colours')));
+  assert.ok(result.warnings.some((line) => line.includes('0x2a')));
+  assert.equal(keyboard.colors.has(42), false);
+  assert.deepEqual(keyboard.colors.get(43), config.keyColors[43]);
 });
 
 test('restore verifies remap writes and paces device writes by default', async () => {

@@ -169,6 +169,11 @@ export interface RestoreConfigOptions {
    * chunks are silently dropped (the pacing settle lives inside `setTravelConfig`).
    */
   readonly verifyTravel?: boolean;
+  /**
+   * Re-read the light mode and key colours after restore and rewrite entries that did not stick.
+   * Default false; Wooting imports enable it because `cmd 19/20` can be silently dropped.
+   */
+  readonly verifyLight?: boolean;
   /** Pause before the verify re-read. Default 250. */
   readonly settleMs?: number;
   /** Gap between restore writes; back-to-back writes get dropped. Default 300 for remaps. */

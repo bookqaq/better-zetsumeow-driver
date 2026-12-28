@@ -14,6 +14,7 @@ import type {
   TravelEntry,
 } from '../types.ts';
 import { describeRemapEntries } from '../keyboard.ts';
+import { rgbToHex } from '../codec/color.ts';
 import type {
   KeyColorInput,
   RemapRestoreResult,
@@ -285,24 +286,23 @@ export async function restoreKeyboardConfig(
     lightRestored = true;
   }
 
-  let colors = 0;
+  const colorEntries: KeyColorInput[] = [];
   if (options.restoreKeyColors !== false) {
-    const entries: KeyColorInput[] = [];
     for (const [rawHardCode, color] of Object.entries(config.keyColors)) {
       const hardCode = Number(rawHardCode);
       if (!layout.byHardCode.has(hardCode)) {
         warnings.push(`Skipped colour for unknown hardCode ${hardCode}`);
         continue;
       }
-      entries.push({
+      colorEntries.push({
         key: hardCode,
         color: color.rgb,
         brightness: clampBrightness(color.brightness),
       });
     }
-    await keyboard.setKeyColors(entries);
-    colors = entries.length;
+    await keyboard.setKeyColors(colorEntries);
   }
+  const colors = colorEntries.length;
 
   let remap: RemapRestoreResult | null = null;
   const layers = normalizeLayers(
@@ -378,6 +378,24 @@ export async function restoreKeyboardConfig(
     }
   }
 
+  if (options.verifyLight === true) {
+    try {
+      await verifyLightAndColors(
+        keyboard,
+        config,
+        lightRestored,
+        colorEntries,
+        options.settleMs ?? 250,
+        warnings,
+      );
+    } catch (error) {
+      // Verification is best-effort: a timed-out read must not fail a completed restore.
+      warnings.push(
+        `Could not verify the light settings: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   return {
     remap,
     colors,
@@ -387,6 +405,83 @@ export async function restoreKeyboardConfig(
     misc: { winLock, lightSleep },
     warnings,
   };
+}
+
+/**
+ * `cmd 19/20` writes can be silently dropped. Re-read the mode and colour table
+ * after the restore, rewrite mismatches once, and report what still differs.
+ * Keys the device does not report are warned about but never fail the restore:
+ * some layouts have no LED slot for every layout key.
+ */
+async function verifyLightAndColors(
+  keyboard: ConfigKeyboard,
+  config: KeyboardConfig,
+  lightRestored: boolean,
+  entries: readonly KeyColorInput[],
+  settleMs: number,
+  warnings: string[],
+): Promise<void> {
+  const settle = (): Promise<void> =>
+    settleMs > 0 ? new Promise((resolve) => setTimeout(resolve, settleMs)) : Promise.resolve();
+  if (lightRestored) {
+    await settle();
+    const light = await keyboard.getLight();
+    if (light.mode !== config.light.mode) {
+      warnings.push(
+        `Light mode ${light.mode} did not stick; rewriting mode ${config.light.mode}.`,
+      );
+      await keyboard.setLight(config.light);
+      await settle();
+      const reread = await keyboard.getLight();
+      if (reread.mode !== config.light.mode) {
+        warnings.push(
+          `Light mode is still ${reread.mode} after a rewrite (expected ${config.light.mode}).`,
+        );
+      }
+    }
+  }
+  if (entries.length === 0) return;
+
+  const expectedBrightness = (entry: KeyColorInput): number =>
+    entry.brightness ?? config.light.brightness;
+  const colorHex = (color: KeyColorInput['color']): string =>
+    typeof color === 'string' ? color : rgbToHex(color.r, color.g, color.b);
+  const mismatches = (actual: ReadonlyMap<number, KeyColor>): KeyColorInput[] =>
+    entries.filter((entry) => {
+      const got = actual.get(Number(entry.key));
+      if (got === undefined) return true;
+      return (
+        got.rgb.toUpperCase() !== colorHex(entry.color).toUpperCase() ||
+        got.brightness !== expectedBrightness(entry)
+      );
+    });
+
+  await settle();
+  let actual = await keyboard.getKeyColors();
+  let wrong = mismatches(actual);
+  if (wrong.length === 0) return;
+
+  warnings.push(`Retrying ${wrong.length} key colour(s) that did not stick.`);
+  await keyboard.setKeyColors(wrong);
+  await settle();
+  actual = await keyboard.getKeyColors();
+  wrong = mismatches(actual);
+  if (wrong.length === 0) return;
+
+  const hardCodes = (list: readonly KeyColorInput[]): string =>
+    list.map((entry) => `0x${Number(entry.key).toString(16)}`).join(', ');
+  const missing = wrong.filter((entry) => !actual.has(Number(entry.key)));
+  const different = wrong.filter((entry) => actual.has(Number(entry.key)));
+  if (missing.length > 0) {
+    warnings.push(
+      `The device did not report key colours for ${missing.length} key(s): ${hardCodes(missing)}.`,
+    );
+  }
+  if (different.length > 0) {
+    warnings.push(
+      `Key colours were not adopted for ${different.length} key(s): ${hardCodes(different)}.`,
+    );
+  }
 }
 
 /** Alias with the user-facing name used in docs. */

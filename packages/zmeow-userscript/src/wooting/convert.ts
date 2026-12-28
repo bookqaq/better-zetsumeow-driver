@@ -33,13 +33,28 @@ import type {
   WootingRgb,
 } from './types.ts';
 
-/** Wooting analog values are in 1/4096 mm (4096 = 1.0 mm). */
-const WOOTING_UNITS_PER_MM = 4096;
+/** v15 share profiles store 14-bit analog values: 16383 = 4.0 mm full scale. */
+const WOOTING_RAW14_FULL_SCALE = 16383;
 /** Wootility's lowest actuation point; the Zetsu switches go down to 0.01 mm. */
 const WOOTING_MIN_PRESS_MM = 0.1;
 /** Gateron magnetic switches span 0–4 mm (the official UI slider stops at 3.1). */
 const ZETSU_MAX_PRESS_MM = 4.0;
 const DEFAULT_RT_SENSITIVITY_MM = 0.1;
+/**
+ * Wootility displays the global actuation point on a 0.1 mm grid
+ * (`fractionDigits: 1`). Raw 14-bit profiles carry per-key calibration noise,
+ * so importing the unrounded global value makes the Zetsu show 0.01–0.05 mm
+ * off what Wootility shows. Per-key custom actuations keep their finer
+ * (0.01 mm) value, and rapid-trigger sensitivity is displayed with two
+ * decimals. Older mm profiles are kept as-is.
+ */
+const WOOTING_ACTUATION_STEP_PER_MM = 10;
+
+/** A normalized analog value plus how it was encoded (14-bit raw vs explicit mm). */
+interface AnalogMm {
+  readonly mm: number;
+  readonly raw14: boolean;
+}
 
 /** Convert raw response text, a `{data}` wrapper, or a profile object into a device-independent plan. */
 export function convertWootingProfile(
@@ -519,32 +534,29 @@ function convertActuation(
   version: number | undefined,
 ): Record<number, TravelEntry> {
   const result: Record<number, TravelEntry> = {};
-  const globalActPoint =
+  const globalRaw =
     analog !== undefined && typeof analog.actPoint === 'number' ? analog.actPoint : undefined;
+  const globalActPoint = globalRaw !== undefined ? normalizeAnalog(globalRaw, version) : undefined;
   const hasGlobalActPoint = globalActPoint !== undefined;
-
-  // Wootility analog scales differ by version: v12/v14 share responses use
-  // millimetres, v15 local exports use 1/4096 mm, and v12 custom actuations use
-  // 0.1 mm steps while v14 uses mm. Detect by magnitude first (4 mm is the
-  // hardware max, so a larger value cannot be mm); `version` then disambiguates
-  // integer custom-actuation values (v12 `1` = 0.1 mm, v14 `1` = 1.0 mm).
-  const mmScale = globalActPoint !== undefined ? isMillimetreScale(globalActPoint) : true;
+  // Actuation follows Wootility's one-decimal display; see the step constants.
   const globalPress =
     globalActPoint !== undefined
-      ? clampPress(normalizeAnalogMm(globalActPoint, version), warnings, 'global actPoint')
+      ? quantizeActuation(globalActPoint, true, warnings, 'global actPoint')
       : undefined;
   // Wooting Split Sensitivity: `rapidTriggerSensitivity` = press - activate,
   // `rapidTriggerSecondarySensitivity` = release - deactivate; they map
-  // straight to Zetsu `travelDownMm` / `travelUpMm`.
-  const globalPressSensitivity =
+  // straight to Zetsu `travelDownMm` / `travelUpMm`. Wootility shows two
+  // decimals for these, so keep the 0.01 mm grid.
+  const globalDownMm = quantizeRt(
     analog !== undefined && typeof analog.rapidTriggerSensitivity === 'number'
-      ? normalizeAnalogMm(analog.rapidTriggerSensitivity, version)
-      : DEFAULT_RT_SENSITIVITY_MM;
+      ? normalizeAnalog(analog.rapidTriggerSensitivity, version)
+      : { mm: DEFAULT_RT_SENSITIVITY_MM, raw14: false },
+  );
   const secondary = analog?.rapidTriggerSecondarySensitivity;
-  const globalReleaseSensitivity =
+  const globalUpMm =
     typeof secondary === 'number' && secondary > 0
-      ? normalizeAnalogMm(secondary, version)
-      : globalPressSensitivity;
+      ? quantizeRt(normalizeAnalog(secondary, version))
+      : globalDownMm;
   const globalRapidTrigger = analog?.rapidTrigger === true;
   // Strict actuation range limits RT; Zetsu expresses full-range RT as
   // fastOut = 0. Version 0 predates the migration that inverted this flag.
@@ -555,7 +567,7 @@ function convertActuation(
         ? analog.rapidTriggerStrictActuationRange !== true
         : analog.rapidTriggerStrictActuationRange;
 
-  const custom = new Map<string, number>();
+  const custom = new Map<string, AnalogMm>();
   for (const entry of customActuations) {
     if (
       entry &&
@@ -564,7 +576,10 @@ function convertActuation(
       typeof entry.index?.rowNr === 'number' &&
       typeof entry.index?.colNr === 'number'
     ) {
-      custom.set(cellId(entry.index.rowNr, entry.index.colNr), entry.value);
+      custom.set(
+        cellId(entry.index.rowNr, entry.index.colNr),
+        customActuationMm(entry.value, version, globalActPoint?.raw14 === true),
+      );
     } else {
       warnings.push('Skipped an invalid Wooting customActuations entry.');
     }
@@ -584,8 +599,8 @@ function convertActuation(
     // an explicit per-key OFF and must win over global RT.
     if (setting === false) {
       perKey.set(id, {
-        down: globalPressSensitivity,
-        up: globalReleaseSensitivity,
+        down: globalDownMm,
+        up: globalUpMm,
         fast: false,
       });
       continue;
@@ -593,8 +608,8 @@ function convertActuation(
     if (setting === null) continue;
     if (setting === true) {
       perKey.set(id, {
-        down: globalPressSensitivity,
-        up: globalReleaseSensitivity,
+        down: globalDownMm,
+        up: globalUpMm,
         fast: true,
       });
       continue;
@@ -602,12 +617,12 @@ function convertActuation(
     if (typeof setting !== 'object') continue;
     const down =
       typeof setting.sensitivity === 'number' && setting.sensitivity >= 0
-        ? normalizeAnalogMm(setting.sensitivity, version)
-        : globalPressSensitivity;
+        ? quantizeRt(normalizeAnalog(setting.sensitivity, version))
+        : globalDownMm;
     const up =
       typeof setting.secondarySensitivity === 'number' && setting.secondarySensitivity > 0
-        ? normalizeAnalogMm(setting.secondarySensitivity, version)
-        : globalReleaseSensitivity;
+        ? quantizeRt(normalizeAnalog(setting.secondarySensitivity, version))
+        : globalUpMm;
     perKey.set(id, {
       down,
       up,
@@ -628,7 +643,7 @@ function convertActuation(
   // collect per-cell settings first so later cells are not swallowed.
   interface KeySource {
     readonly key: KeyDef;
-    customValue?: number;
+    customValue?: AnalogMm;
     rt?: RtTravel;
   }
   const sources = new Map<number, KeySource>();
@@ -660,16 +675,12 @@ function convertActuation(
     const pressMm =
       source.customValue === undefined
         ? globalPress
-        : clampPress(
-            customActuationMm(source.customValue, mmScale, version),
-            warnings,
-            `${key.textCode} actuation`,
-          );
+        : quantizeActuation(source.customValue, false, warnings, `${key.textCode} actuation`);
     if (pressMm === undefined) continue;
     const fast = rt?.fast ?? globalRapidTrigger;
     const rtTravel = rt ?? {
-      down: globalPressSensitivity,
-      up: globalReleaseSensitivity,
+      down: globalDownMm,
+      up: globalUpMm,
       fast: false,
     };
     // A per-key strict value wins over the global one, including the v0 inversion.
@@ -683,11 +694,11 @@ function convertActuation(
     result[key.hardCode] = {
       hardCode: key.hardCode,
       pressMm,
-      releaseMm: fast ? clampRelease(rtTravel.up) : pressMm,
+      releaseMm: fast ? rtTravel.up : pressMm,
       ...(fast
         ? {
-            travelUpMm: clampRelease(rtTravel.up),
-            travelDownMm: clampRelease(rtTravel.down),
+            travelUpMm: rtTravel.up,
+            travelDownMm: rtTravel.down,
           }
         : {}),
       deadDownMm: 0,
@@ -717,6 +728,25 @@ function rgbToHex(r: number, g: number, b: number): HexColor {
   return `#${byte(r)}${byte(g)}${byte(b)}`;
 }
 
+/** Round raw 14-bit actuation to Wootility's display grid, then clamp. */
+function quantizeActuation(
+  analog: AnalogMm,
+  coarse: boolean,
+  warnings: string[],
+  label: string,
+): number {
+  const rounded =
+    analog.raw14 && coarse
+      ? Math.round(analog.mm * WOOTING_ACTUATION_STEP_PER_MM) / WOOTING_ACTUATION_STEP_PER_MM
+      : roundHundredth(analog.mm);
+  return clampPress(rounded, warnings, label);
+}
+
+/** Rapid-trigger sensitivity is displayed with two decimals; keep the 0.01 mm grid. */
+function quantizeRt(analog: AnalogMm): number {
+  return clampRelease(roundHundredth(analog.mm));
+}
+
 function clampPress(value: number, warnings: string[], label: string): number {
   if (!Number.isFinite(value)) return WOOTING_MIN_PRESS_MM;
   if (value < WOOTING_MIN_PRESS_MM) {
@@ -727,51 +757,79 @@ function clampPress(value: number, warnings: string[], label: string): number {
     warnings.push(`${label} ${value.toFixed(2)}mm is above 4mm; clamped to 4mm.`);
     return ZETSU_MAX_PRESS_MM;
   }
-  return Math.round(value * 100) / 100;
+  return value;
 }
 
 function clampRelease(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_RT_SENSITIVITY_MM;
-  return Math.max(0, Math.min(ZETSU_MAX_PRESS_MM, Math.round(value * 100) / 100));
+  return Math.max(0, Math.min(ZETSU_MAX_PRESS_MM, value));
+}
+
+function roundHundredth(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 function isMillimetreScale(value: number): boolean {
   return Number.isFinite(value) && value > 0 && value <= ZETSU_MAX_PRESS_MM;
 }
 
-/**
- * Normalize a Wooting analog reading to millimetres: versions 0..2 use the
- * legacy 8-bit 0..255 over 0..4 mm (`255 = 4.0 mm`), 3..8 store millimetres,
- * newer devices may store 1/4096 mm integers (magnitude-detected).
- */
-function normalizeAnalogMm(value: number, version: number | undefined): number {
-  if (!Number.isFinite(value) || value <= 0) return 0;
-  if (version !== undefined && version < 3) {
-    if (value > 255) return value / WOOTING_UNITS_PER_MM;
-    if (value > ZETSU_MAX_PRESS_MM) return (value / 255) * ZETSU_MAX_PRESS_MM;
-    return value;
-  }
-  return isMillimetreScale(value) ? value : value / WOOTING_UNITS_PER_MM;
+function raw14ToMm(value: number): number {
+  return (value * ZETSU_MAX_PRESS_MM) / WOOTING_RAW14_FULL_SCALE;
+}
+
+function legacy8ToMm(value: number): number {
+  if (value > 255) return raw14ToMm(value);
+  if (value > ZETSU_MAX_PRESS_MM) return (value / 255) * ZETSU_MAX_PRESS_MM;
+  return value;
 }
 
 /**
- * Normalize a custom actuation value: v0..v2 use the legacy 8-bit scale, v12
- * uses 0.1 mm steps (`1` = 0.1 mm), v14 millimetres, v15 1/4096 mm integers.
+ * Normalize a Wooting analog reading to millimetres. Schema 15+ is always
+ * 14-bit raw; v3–v14 store millimetres but pre-v9 14-bit migration devices are
+ * magnitude-detected; v0–v2 use the legacy 8-bit 0..255 over 0..4 mm scale.
  */
-function customActuationMm(value: number, mmScale: boolean, version: number | undefined): number {
-  if (version !== undefined && version < 3) {
-    if (value > 255) return value / WOOTING_UNITS_PER_MM;
-    if (value > ZETSU_MAX_PRESS_MM) return (value / 255) * ZETSU_MAX_PRESS_MM;
-    return value;
+function normalizeAnalog(value: number, version: number | undefined): AnalogMm {
+  if (!Number.isFinite(value) || value <= 0) {
+    return { mm: 0, raw14: version !== undefined && version >= 15 };
   }
-  if (!mmScale) return value / WOOTING_UNITS_PER_MM;
-  if (version !== undefined && version <= 12) {
-    if (Number.isInteger(value) && value > 0 && value <= ZETSU_MAX_PRESS_MM * 10) {
-      return value / 10;
+  if (version !== undefined) {
+    if (version < 3) return { mm: legacy8ToMm(value), raw14: false };
+    if (version >= 15) return { mm: raw14ToMm(value), raw14: true };
+    if (!isMillimetreScale(value)) return { mm: raw14ToMm(value), raw14: true };
+    return { mm: value, raw14: false };
+  }
+  return isMillimetreScale(value)
+    ? { mm: value, raw14: false }
+    : { mm: raw14ToMm(value), raw14: true };
+}
+
+/**
+ * Normalize a custom actuation value: v0..v2 legacy 8-bit, v12 0.1 mm steps
+ * (`1` = 0.1 mm), v14 millimetres, v15 14-bit raw.
+ */
+function customActuationMm(
+  value: number,
+  version: number | undefined,
+  globalRaw14: boolean,
+): AnalogMm {
+  if (version !== undefined) {
+    if (version < 3) return { mm: legacy8ToMm(value), raw14: false };
+    if (version >= 15) return { mm: raw14ToMm(value), raw14: true };
+    if (version !== 12 && globalRaw14) return { mm: raw14ToMm(value), raw14: true };
+    if (version === 12) {
+      if (Number.isInteger(value) && value > 0 && value <= ZETSU_MAX_PRESS_MM * 10) {
+        return { mm: value / 10, raw14: false };
+      }
+      if (value > ZETSU_MAX_PRESS_MM) return { mm: raw14ToMm(value), raw14: true };
+      return { mm: value, raw14: false };
     }
+    if (value > ZETSU_MAX_PRESS_MM) return { mm: raw14ToMm(value), raw14: true };
+    return { mm: value, raw14: false };
   }
-  if (value > ZETSU_MAX_PRESS_MM) return value / WOOTING_UNITS_PER_MM;
-  return value;
+  if (globalRaw14) return { mm: raw14ToMm(value), raw14: true };
+  return isMillimetreScale(value)
+    ? { mm: value, raw14: false }
+    : { mm: raw14ToMm(value), raw14: true };
 }
 
 function wootingDksCount(dks: unknown): number {
